@@ -170,6 +170,7 @@ label.chk input{width:22px;height:22px;accent-color:var(--lamp)}
     <div class="row"><span>عصا المشي على:</span><button class="btn seg" id="joyL" aria-pressed="true">اليسار</button><button class="btn seg" id="joyR" aria-pressed="false">اليمين</button></div>
     <div class="row"><span>حجم الضيوف:</span><input id="gSize" type="range" min="1.2" max="3.6" step="0.1" value="2.2" aria-label="حجم الضيوف"><output id="oSize">2.2 م</output></div>
     <div class="row"><span>سرعة الضيوف:</span><input id="gSpeed" type="range" min="0.25" max="1.2" step="0.05" value="0.5" aria-label="سرعة الضيوف"><output id="oSpeed">50%</output></div>
+    <label class="chk"><input id="gNames" type="checkbox">أظهر أسماء المدن فوق الأبواب (في اللعبة والفيديو)</label>
     <label class="chk"><input id="gTrim" type="checkbox" checked>احذف الصمت من أول الصوت وآخره تلقائيًا (تكرار بلا انقطاع)</label>
     <div class="row"><button class="btn" id="vidOn">إخفاء الأزرار (للعرض)</button></div>
   </div>
@@ -212,8 +213,8 @@ const camera = new THREE.PerspectiveCamera(72, 1, 0.05, 160); camera.rotation.or
 const N = 10, MAXG = 5, MAX_REC = 180, DW = 1.1, DH = 2.65, DOOR_OPEN = 1.55;   // the door matches door.jpg (tall Casbah door)
 const CITY = ['الجزائر العاصمة', 'تيبازة', 'وهران', 'تلمسان', 'تيزي وزو', 'قسنطينة', 'المسيلة', 'باتنة', 'غرداية', 'تمنراست'];
 let names = ['البداية', ...CITY, 'الصحراء'];
-const WID = [6, 8, 8.5, 7.5, 9, 8, 8.5, 7.5, 9, 8, 8.5, 7];
-const DEP = [5, 18, 20, 18, 20, 18, 20, 18, 20, 18, 20, 7];
+const WID = [8, 8, 8.5, 7.5, 9, 8, 8.5, 7.5, 9, 8, 8.5, 7];
+const DEP = [8, 18, 20, 18, 20, 18, 20, 18, 20, 18, 20, 7];
 const DEFAULT_WALLS = { 1: 'walls/1.jpg' };          // built-in city pictures; your own picture replaces them
 const DEFAULT_GUESTS = { 1: ['guests/1-1.webp'] };   // built-in guests, by city and place in line
 const PAL = [['#3a3a42', '#303038'], ['#dfe3e8', '#cdd6e0'], ['#c9b48f', '#b8a27c'], ['#c98a4b', '#b67a3e'], ['#2f5a46', '#264a3a'], ['#8a8a3a', '#77772f'],
@@ -228,7 +229,7 @@ function toLocal(r, x, z) { const dx = x - r.ox, dz = z - r.oz; return { x: r.c 
   let yaw = 0;
   for (let k = 0; k <= 11; k++) {
     const w = WID[k], d = DEP[k], s = Math.abs(yaw) < 1e-6 ? 1 : -1;   // s: the side wall that holds the exit door
-    const r = { k, w, d, h: Math.round(w / 1.5 * 100) / 100, yaw, s, c: Math.cos(yaw), n: Math.sin(yaw), ex: 0, ez: -d + 1.1, ox: 0, oz: 0, wallOff: 0.5,
+    const r = { k, w, d, h: k === 0 ? 3 : Math.round(w / 1.5 * 100) / 100, yaw, s, c: Math.cos(yaw), n: Math.sin(yaw), ex: 0, ez: -d + 1.1, ox: 0, oz: 0, wallOff: 0.5,
       src: { front: null, left: null, right: null, back: null } };   // every wall is 3:2 high, like ChatGPT pictures
     if (k > 0) { const p = rooms[k - 1], P = toWorld(p, p.s * p.w / 2, p.ez); r.ox = P.x - r.ex * r.c; r.oz = P.z + r.ex * r.n; }
     rooms.push(r); yaw -= s * Math.PI / 2;
@@ -260,6 +261,24 @@ function floorWood(g, w, h) {
   }
   grain(g, w, h, 12);
 }
+function backroomsWall(g, w, h) {   // the yellow wallpaper: faint stripes and a small repeated diamond
+  g.fillStyle = '#cbb562'; g.fillRect(0, 0, w, h);
+  for (let x = 0; x < w; x += 16) { g.fillStyle = x % 32 ? 'rgba(255,240,170,.10)' : 'rgba(120,95,30,.08)'; g.fillRect(x, 0, 8, h); }
+  g.strokeStyle = 'rgba(110,90,30,.16)'; g.lineWidth = 2;
+  for (let y = 16; y < h; y += 32) for (let x = 16; x < w; x += 32) { g.beginPath(); g.moveTo(x, y - 6); g.lineTo(x + 6, y); g.lineTo(x, y + 6); g.lineTo(x - 6, y); g.closePath(); g.stroke(); }
+  grain(g, w, h, 14);
+}
+function backroomsCarpet(g, w, h) {   // old damp carpet
+  g.fillStyle = '#8f7d4c'; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 26; i++) { const x = rnd(0, w), y = rnd(0, h), r = rnd(10, 50), gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(60,48,20,.35)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, 2 * r, 2 * r); }
+  grain(g, w, h, 34);
+}
+function ceilingTiles(g, w, h) {   // office ceiling tiles, two per texture
+  g.fillStyle = '#d9d0ab'; g.fillRect(0, 0, w, h);
+  g.fillStyle = 'rgba(90,80,50,.25)'; for (let i = 0; i < 900; i++) g.fillRect(rnd(0, w), rnd(0, h), 1.5, 1.5);
+  g.strokeStyle = '#a99f7c'; g.lineWidth = 4;
+  for (let p = 0; p <= w; p += w / 2) { g.beginPath(); g.moveTo(p, 0); g.lineTo(p, h); g.stroke(); g.beginPath(); g.moveTo(0, p); g.lineTo(w, p); g.stroke(); }
+}
 function doorPanel(g, w, h) {
   g.fillStyle = '#5b3a24'; g.fillRect(0, 0, w, h);
   for (const [x, y, ww, hh] of [[16, 16, w - 32, h * 0.38], [16, h * 0.5, w - 32, h * 0.44]]) { g.lineWidth = 6; g.strokeStyle = 'rgba(20,10,4,.7)'; g.strokeRect(x, y, ww, hh); }
@@ -283,6 +302,7 @@ const doorReady = new Promise(res => new THREE.TextureLoader().load('door.jpg', 
   const b = t.clone(); b.wrapS = THREE.RepeatWrapping; b.repeat.x = -1; b.offset.x = 1; b.needsUpdate = true;   // mirrored inside, so the knocker stays on the opening edge
   doorFaceB.map = b; doorFaceB.needsUpdate = true; res(true);
 }, undefined, () => res(false)));
+const streetReady = new Promise(res => new THREE.TextureLoader().load('floors/street.jpg', t => res(t), undefined, () => res(null)));   // the city street under your feet
 const world = new THREE.Group(); scene.add(world);
 function add(geo, mat, x = 0, y = 0, z = 0, parent = world) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); parent.add(m); return m; }
 function rectGeo(x0, y0, x1, y1) { const s = new THREE.Shape(); s.moveTo(x0, y0); s.lineTo(x1, y0); s.lineTo(x1, y1); s.lineTo(x0, y1); s.closePath(); return new THREE.ShapeGeometry(s); }
@@ -310,17 +330,11 @@ function muralPlaceholder(r) {
     const [a] = PAL[r.k], gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, a); gr.addColorStop(1, '#0d0b10'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
     g.strokeStyle = 'rgba(255,255,255,.25)'; g.lineWidth = 6; g.setLineDash([22, 16]); g.strokeRect(28, 28, w - 56, h - 56); g.setLineDash([]);
   }
-  g.textAlign = 'center'; g.direction = 'rtl'; g.fillStyle = '#fff'; g.shadowColor = 'rgba(0,0,0,.7)'; g.shadowBlur = 18;
-  const title = r.k === 0 ? 'غرف الجزائر' : names[r.k];
-  fitText(g, title, w * 0.86, Math.round(h * 0.3), '400 {s}px Lalezar, Tajawal, sans-serif'); g.fillText(title, w / 2, h * (r.k === 11 ? 0.32 : 0.5));
-  g.shadowBlur = 0; g.font = `700 ${Math.round(h * 0.06)}px Tajawal, sans-serif`; g.fillStyle = 'rgba(255,255,255,.82)';
-  const sub = r.k === 0 ? 'عشر مدن… وعشرة أبواب. الباب الأول في الزاوية على يمينك.' : r.k === 11 ? '' : 'ضع صورة هذه المدينة من «الإعدادات»';
-  if (sub) g.fillText(sub, w / 2, h * 0.72);
-  return c;
+  return c;   // no writing in the rooms
 }
-function setMural(r, source) { const t = picTex(source); if (r.muralMat.map) r.muralMat.map.dispose(); r.muralMat.map = t; r.muralMat.needsUpdate = true; r.muralSrc = source; fitMural(r); }
+function setMural(r, source) { if (!r.muralMat) return; const t = picTex(source); if (r.muralMat.map) r.muralMat.map.dispose(); r.muralMat.map = t; r.muralMat.needsUpdate = true; r.muralSrc = source; fitMural(r); }
 function fitMural(r) {
-  const t = r.muralMat.map; if (t) fitPic(t, r.w / r.h, r.muralSrc.width / r.muralSrc.height, r.wallOff);
+  const t = r.muralMat && r.muralMat.map; if (t) fitPic(t, r.w / r.h, r.muralSrc.width / r.muralSrc.height, r.wallOff);
   for (const side of ['left', 'right', 'back']) {
     const m = r.walls[side], src = r.src[side] || r.src.front; if (!src || m.material === r.plaster) continue;
     const wi = r.wallInfo[side]; fitPic(m.material.map, wi.L / r.h, src.width / src.height, r.wallOff, wi.L, wi.x0, r.h);
@@ -338,9 +352,11 @@ function paintRoom(r) {   // the far wall glows; the other walls carry the same 
 }
 function buildRoom(r) {
   const g = new THREE.Group(); g.position.set(r.ox, 0, r.oz); g.rotation.y = r.yaw; world.add(g); r.g = g;
-  r.plaster = lam({ map: makeTex(256, 256, plaster(...PAL[r.k]), 1 / 1.6, 1 / 1.6) });
-  add(rectGeo(-r.w / 2, 0, r.w / 2, r.d), floorMat, 0, 0, 0, g).rotation.x = -Math.PI / 2;
-  add(rectGeo(-r.w / 2, -r.d, r.w / 2, 0), ceilMat, 0, r.h, 0, g).rotation.x = Math.PI / 2;
+  const BACK = r.k === 0, glow = (t, i) => lam({ map: t, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: i });   // the start room is the Backrooms
+  r.plaster = BACK ? glow(makeTex(256, 256, backroomsWall, 1 / 1.2, 1 / 1.2), 0.18) : lam({ map: makeTex(256, 256, plaster(...PAL[r.k]), 1 / 1.6, 1 / 1.6) });
+  r.floorMat = BACK ? lam({ map: makeTex(256, 256, backroomsCarpet, 1 / 1.5, 1 / 1.5) }) : r.k <= N ? lam({ color: 0x5a5a5a }) : floorMat;
+  add(rectGeo(-r.w / 2, 0, r.w / 2, r.d), r.floorMat, 0, 0, 0, g).rotation.x = -Math.PI / 2;
+  add(rectGeo(-r.w / 2, -r.d, r.w / 2, 0), BACK ? glow(makeTex(256, 256, ceilingTiles, 1 / 1.2, 1 / 1.2), 0.12) : ceilMat, 0, r.h, 0, g).rotation.x = Math.PI / 2;
   r.walls = {}; r.wallInfo = {};
   r.walls.back = add(wallGeo(-r.w / 2, r.w / 2, r.k ? -r.ex : null, r.h), r.plaster, 0, 0, 0, g); r.walls.back.rotation.y = Math.PI;
   r.wallInfo.back = { x0: -r.w / 2, L: r.w };
@@ -350,10 +366,17 @@ function buildRoom(r) {
     r.walls[key] = add(geo, r.plaster, side * r.w / 2, 0, 0, g); r.walls[key].rotation.y = -side * Math.PI / 2;
     r.wallInfo[key] = { x0: side < 0 ? 0 : -r.d, L: r.d };
   }
+  r.lamps = []; r.bulbs = [];
+  if (BACK) {   // a plain far wall, and buzzing light panels in the ceiling
+    add(wallGeo(-r.w / 2, r.w / 2, null, r.h), r.plaster, 0, 0, -r.d, g); r.muralMat = null;
+    const panel = new THREE.MeshBasicMaterial({ color: 0xfff3c4 });
+    for (const lz of [-1.6, -4, -6.4]) for (const lx of [-1.8, 1.8]) { const m = add(new THREE.PlaneGeometry(1.2, 0.6), panel.clone(), lx, r.h - 0.005, lz, g); m.rotation.x = Math.PI / 2; r.bulbs.push(m); }
+    for (const lz of [-2.2, -5.6]) { const L = toWorld(r, 0, lz); r.lamps.push(new THREE.Vector3(L.x, r.h - 0.35, L.z)); }
+    paintRoom(r); return;
+  }
   r.muralMat = new THREE.MeshBasicMaterial({ color: 0xe8e8e8, fog: false, toneMapped: false });
   add(new THREE.PlaneGeometry(r.w, r.h), r.muralMat, 0, r.h / 2, -r.d + 0.004, g);
   const BY = 3.36;   // the lamps hang at the same height in every room, however high the ceiling
-  r.lamps = []; r.bulbs = [];
   for (const lz of r.d > 8 ? [-r.d * 0.3, -r.d * 0.72] : [-r.d / 2]) {
     add(new THREE.BoxGeometry(0.015, r.h - BY - 0.14, 0.015), darkWood, 0, (r.h + BY + 0.14) / 2, lz, g);
     add(new THREE.ConeGeometry(0.3, 0.22, 18, 1, true), lam({ color: 0x24382c, side: THREE.DoubleSide }), 0, BY + 0.08, lz, g);
@@ -367,6 +390,15 @@ function buildRoom(r) {
   paintRoom(r);
 }
 rooms.forEach(buildRoom);
+streetReady.then(t => {   // the street spans the width of each city room and repeats along its length
+  if (!t) return; t.colorSpace = THREE.SRGBColorSpace;
+  for (const r of rooms) {
+    if (r.k < 1 || r.k > N) continue;
+    const c = t.clone(); c.anisotropy = aniso; c.wrapS = THREE.ClampToEdgeWrapping; c.wrapT = THREE.RepeatWrapping;
+    c.repeat.set(1 / r.w, t.image.width / (r.w * t.image.height)); c.offset.set(0.5, 0); c.needsUpdate = true;
+    Object.assign(r.floorMat, { map: c, emissiveMap: c, emissiveIntensity: 0.3 }); r.floorMat.color.set(0xffffff); r.floorMat.emissive.set(0xffffff); r.floorMat.needsUpdate = true;
+  }
+});
 
 // ---------- doors: door k leads into room k ----------
 const doors = [];
@@ -379,9 +411,9 @@ function buildDoor(k) {
   add(new THREE.BoxGeometry(DW, DH, 0.05), doorMats, DW / 2, DH / 2, 0, pivot);
   const pc = document.createElement('canvas'); pc.width = 384; pc.height = 112; const pt = new THREE.CanvasTexture(pc); pt.colorSpace = THREE.SRGBColorSpace;
   const pm = lam({ map: pt, emissive: 0xffffff, emissiveMap: pt, emissiveIntensity: 0.3 });
-  add(new THREE.PlaneGeometry(0.84, 0.245), pm, 0, DH + 0.3, 0.013, g);
-  add(new THREE.PlaneGeometry(0.84, 0.245), pm, 0, DH + 0.3, -0.013, g).rotation.y = Math.PI;
-  doors[k] = { k, p: { x: P.x, z: P.z }, nrm: { x: -r.n, z: -r.c }, tan: { x: r.c, z: -r.n }, g, pivot, t: 0, target: 0,
+  const plates = [add(new THREE.PlaneGeometry(0.84, 0.245), pm, 0, DH + 0.3, 0.013, g), add(new THREE.PlaneGeometry(0.84, 0.245), pm, 0, DH + 0.3, -0.013, g)];
+  plates[1].rotation.y = Math.PI; for (const m of plates) m.visible = false;
+  doors[k] = { k, p: { x: P.x, z: P.z }, nrm: { x: -r.n, z: -r.c }, tan: { x: r.c, z: -r.n }, g, pivot, plates, t: 0, target: 0,
     redraw: () => { drawPlate(pc.getContext('2d'), pc.width, pc.height, names[k]); pt.needsUpdate = true; } };
   doors[k].redraw();
 }
@@ -395,12 +427,13 @@ function updateLights(pr) {   // the lamps of this room and the next one; the sm
   const spots = []; for (const k of [pr, pr + 1]) if (rooms[k]) for (const p of rooms[k].lamps) spots.push([p, k === 11 ? 20 : 9]);
   bulbs.forEach((b, i) => { if (spots[i]) { b.position.copy(spots[i][0]); b.base = spots[i][1]; } else b.base = 0; });
   if (rooms[pr].doorLamp) { doorLight.position.copy(rooms[pr].doorLamp); doorLight.visible = true; } else doorLight.visible = false;
+  if (humGain) humGain.gain.setTargetAtTime(pr === 0 ? HUM : 0, actx.currentTime, 0.3);
 }
 
 // ---------- per city settings: pictures, guests, sounds (media refs {h, ext, name}) ----------
 const newRoomCfg = () => ({ wall: null, left: null, right: null, back: null, wallOff: 0.5, count: 1, guests: [{ img: null, snd: null }] });
 const R = Array.from({ length: N + 1 }, newRoomCfg);
-const G = { playing: false, busy: false, catches: 0, t0: 0, size: 2.2, speed: 0.5, autoTrim: true, music: null, musicBuf: null, musicVol: 0.5 };   // slow guests: made for filming
+const G = { playing: false, busy: false, catches: 0, t0: 0, showNames: false, size: 2.2, speed: 0.5, autoTrim: true, music: null, musicBuf: null, musicVol: 0.5 };   // slow guests: made for filming
 
 // ---------- media: the same picture or sound is read once ----------
 let mediaBase = '', decodeCtx = null, actx = null;
@@ -430,7 +463,8 @@ async function loadWalls(k) {
   for (const side of ['left', 'right', 'back']) { const p = x[side] ? await picOf(x[side], null, 2048) : null; r.src[side] = p && p.c; }
   paintRoom(r);
 }
-function redrawNames() { for (const d of doors) if (d) d.redraw(); for (const r of rooms) if (!r.src.front) setMural(r, muralPlaceholder(r)); }
+function redrawNames() { for (const d of doors) if (d) d.redraw(); }
+function applyNames() { for (const d of doors) if (d) for (const m of d.plates) m.visible = !!G.showNames; }   // names over the doors: off unless asked for
 try { document.fonts.load('400 40px Lalezar').then(redrawNames).catch(() => {}); } catch (e) {}
 
 // ---------- guests: 1 to 5 per city, each from its own corner ----------
@@ -438,11 +472,10 @@ const chasers = [];
 const SPOTS = [[1, 0.5], [-1, 0.62], [1, 0.82], [-1, 0.34], [0, 0.9]];   // [side, from the exit side; how deep in the room]
 const chaserOf = (k, j) => chasers.find(c => c.k === k && c.j === j);
 function placeholderGuest(k, j) {
-  const c = document.createElement('canvas'); c.width = 256; c.height = 320; const g = c.getContext('2d'), label = 'ضيف ' + names[k] + (R[k].count > 1 ? ' ' + (j + 1) : '');
+  const c = document.createElement('canvas'); c.width = 256; c.height = 320; const g = c.getContext('2d');
   g.fillStyle = 'rgba(20,18,26,.92)'; rrect(g, 8, 8, 240, 304, 26); g.fill();
   g.setLineDash([14, 10]); g.lineWidth = 6; g.strokeStyle = '#ffb648'; rrect(g, 14, 14, 228, 292, 22); g.stroke();
-  g.fillStyle = '#ffb648'; g.textAlign = 'center'; g.direction = 'rtl'; g.font = '400 150px Lalezar, Tajawal, sans-serif'; g.fillText('؟', 128, 190);
-  g.fillStyle = '#f1ece3'; fitText(g, label, 220, 28, '700 {s}px Tajawal, sans-serif'); g.fillText(label, 128, 268);
+  g.fillStyle = '#ffb648'; g.textAlign = 'center'; g.direction = 'rtl'; g.font = '400 190px Lalezar, Tajawal, sans-serif'; g.fillText('؟', 128, 225);
   return c;
 }
 function setGuestTex(c, source) { const t = picTex(source); if (c.mesh.material.map) c.mesh.material.map.dispose(); c.mesh.material.map = t; c.mesh.material.needsUpdate = true; c.aspect = source.width / source.height; }
@@ -483,9 +516,15 @@ async function loadChaserSound(c, blob) {
 async function loadAllChasers() { for (const c of chasers) { await loadChaserLook(c); await loadChaserSound(c); } }
 
 // ---------- sound ----------
-let master = null, gameBus = null, previewGain = null, listener = null, defaultBuf = null, muted = false, preview = null, musicSrc = null, musicGain = null, musicT0 = 0;
+let humGain = null, master = null, gameBus = null, previewGain = null, listener = null, defaultBuf = null, muted = false, preview = null, musicSrc = null, musicGain = null, musicT0 = 0;
 const noiseBufs = new WeakMap();
 function noiseOf(ctx) { let b = noiseBufs.get(ctx); if (!b) { b = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 1.4), ctx.sampleRate); const d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; noiseBufs.set(ctx, b); } return b; }
+const HUM = 0.05;
+function humBuffer(ctx) {   // the fluorescent buzz of the Backrooms: exactly 1 s, so it loops cleanly
+  const sr = ctx.sampleRate, b = ctx.createBuffer(1, sr, sr), d = b.getChannelData(0);
+  for (let i = 0; i < sr; i++) { const t = i / sr; let v = 0; for (let h = 1; h <= 8; h++) v += Math.sin(2 * Math.PI * 120 * h * t) / h; d[i] = v * 0.25 + (Math.random() * 2 - 1) * 0.02; }
+  return b;
+}
 function heartbeat(ctx) {      // a looping heartbeat-and-drone, exactly 1.6 s so it repeats without a click
   const sr = ctx.sampleRate, n = Math.floor(sr * 1.6), b = ctx.createBuffer(1, n, sr), d = b.getChannelData(0);
   for (let i = 0; i < n; i++) {
@@ -530,6 +569,7 @@ function initAudio() {
     THREE.AudioContext.setContext(actx); listener = new THREE.AudioListener(); camera.add(listener); listener.setMasterVolume(muted ? 0 : 1);
     listener.gain.disconnect(); listener.gain.connect(gameBus);   // the guests' voices go through the game bus too
     ambience(actx, gameBus); defaultBuf = heartbeat(actx);
+    { const h = actx.createBufferSource(); h.buffer = humBuffer(actx); h.loop = true; humGain = actx.createGain(); humGain.gain.value = playerRoom === 0 ? HUM : 0; h.connect(humGain).connect(gameBus); h.start(); }
     for (const c of chasers) { addVoice(c); if (c.pendingSnd) { c.pendingSnd = false; loadChaserSound(c); } }
     if (G.music) loadMusic();
   } catch (e) { actx = null; }
@@ -746,7 +786,7 @@ function snapFrame(t) {   // [t, x, z, yaw, pitch, bob, room, fade, scare, scare
   return f.map(r3);
 }
 function snapshotSettings() {
-  return { size: G.size, names: names.slice(),
+  return { size: G.size, names: names.slice(), showNames: G.showNames,
     music: G.music && G.musicBuf && musicSrc ? { ref: G.music, vol: G.musicVol, offset: r3(musicOffset()) } : null,
     rooms: R.map((x, k) => k === 0 ? null : { wall: x.wall, left: x.left, right: x.right, back: x.back, wallOff: x.wallOff, count: x.count,
       guests: x.guests.slice(0, x.count).map((g, j) => ({ img: g.img, snd: g.snd ? Object.assign({}, g.snd, { trim: ((chaserOf(k, j) || {}).trim || g.snd.trim || [0, 0]).map(r3) }) : null })) }) };
@@ -789,7 +829,7 @@ const idb = (() => {
   return { put: (k, v) => tx('readwrite', st => st.put(v, k)).catch(() => {}), get: k => tx('readonly', st => st.get(k)).catch(() => null), del: k => tx('readwrite', st => st.delete(k)).catch(() => {}) };
 })();
 const cfg = { takes: [] };
-const saveCfg = () => { if (RENDER) return; idb.put('cfg', { names: names.slice(), R, size: G.size, pace: G.speed, autoTrim: G.autoTrim, joyRight: ctl.joyRight, takes: cfg.takes, music: G.music, musicVol: G.musicVol }); };
+const saveCfg = () => { if (RENDER) return; idb.put('cfg', { names: names.slice(), R, showNames: G.showNames, size: G.size, pace: G.speed, autoTrim: G.autoTrim, joyRight: ctl.joyRight, takes: cfg.takes, music: G.music, musicVol: G.musicVol }); };
 const EXT = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif', 'audio/mpeg': 'mp3', 'audio/mp3': 'mp3', 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/ogg': 'ogg', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/aac': 'aac', 'audio/webm': 'webm' };
 const extOf = (blob, name = '') => EXT[blob.type] || (name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5) || 'bin';
 async function hashBlob(blob) { const d = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()); return [...new Uint8Array(d)].slice(0, 12).map(b => b.toString(16).padStart(2, '0')).join(''); }
@@ -949,6 +989,7 @@ $('#musVol').addEventListener('input', e => {
 });
 $('#musVol').addEventListener('change', saveCfg);
 function setJoySide(right) { ctl.joyRight = right; document.body.classList.toggle('joyRight', right); $('#joyL').setAttribute('aria-pressed', !right); $('#joyR').setAttribute('aria-pressed', right); }
+$('#gNames').addEventListener('change', e => { G.showNames = e.target.checked; applyNames(); saveCfg(); });
 $('#joyL').addEventListener('click', () => { setJoySide(false); saveCfg(); });
 $('#joyR').addEventListener('click', () => { setJoySide(true); saveCfg(); });
 let panelFrom = 'menu';
@@ -1100,6 +1141,7 @@ async function restore() {
     if (Array.isArray(c.R)) c.R.forEach((x, k) => { if (k >= 1 && k <= N) R[k] = readRoomCfg(x); });
     G.size = +c.size || 2.2; G.speed = +c.pace || 0.5; G.autoTrim = c.autoTrim !== false; setJoySide(!!c.joyRight); cfg.takes = c.takes || [];
     G.music = c.music || null; G.musicVol = typeof c.musicVol === 'number' ? c.musicVol : 0.5;
+    G.showNames = !!c.showNames; $('#gNames').checked = G.showNames; applyNames();
     P.size.value = G.size; P.oSize.textContent = G.size.toFixed(1) + ' م'; P.speed.value = G.speed; P.oSpeed.textContent = Math.round(G.speed * 100) + '%'; P.trim.checked = G.autoTrim;
   }
   redrawNames();
@@ -1160,7 +1202,7 @@ if (RENDER) window.__render = {
   async load(take, base = '') {
     if (take.v !== 2) throw new Error('this take was recorded by an older version of the game');
     RT = take; mediaBase = base; decodeCtx = new OfflineAudioContext(2, 44100, 44100);
-    const S = take.settings; G.size = S.size || 2.2;
+    const S = take.settings; G.size = S.size || 2.2; G.showNames = !!S.showNames; applyNames();
     S.names.forEach((v, k) => { if (v) names[k] = v; });
     for (let k = 1; k <= N; k++) R[k] = readRoomCfg(S.rooms[k]);
     redrawNames(); rebuildChasers();
@@ -1169,7 +1211,8 @@ if (RENDER) window.__render = {
     G.musicBuf = null; if (S.music) { try { G.musicBuf = await decodeRef(S.music.ref); } catch (e) {} }
     try { await document.fonts.ready; redrawNames(); } catch (e) {}
     await doorReady;
-    ui.title.textContent = take.startRoom >= 1 && take.startRoom <= N ? names[take.startRoom] : 'غرف الجزائر';
+    ui.title.textContent = '';   // no title on the video
+    await streetReady;
     return { dur: take.dur, guests: chasers.length };
   },
   async frame(t) {
@@ -1200,6 +1243,8 @@ if (RENDER) window.__render = {
   async audio() {
     const sr = 44100, dur = RT.dur + 0.8, ctx = new OfflineAudioContext(2, Math.ceil(sr * dur), sr), out = ctx.createGain(); out.gain.value = 0.9; out.connect(ctx.destination);
     ambience(ctx, out); const beat = heartbeat(ctx), mus = RT.settings.music;
+    { const h = ctx.createBufferSource(), hg = ctx.createGain(); h.buffer = humBuffer(ctx); h.loop = true; h.connect(hg).connect(out); hg.gain.setValueAtTime(0, 0); h.start(0);
+      let last = -1; for (let t = 0; t < dur; t += 1 / 30) { const on = stateAt(t).room === 0 ? 1 : 0; if (on !== last) { hg.gain.setTargetAtTime(on * HUM, t, last < 0 ? 0.001 : 0.3); last = on; } } }
     let mg = null;
     if (mus && G.musicBuf) {
       const src = ctx.createBufferSource(); src.buffer = G.musicBuf; src.loop = true; mg = ctx.createGain(); mg.gain.setValueAtTime(mus.vol * MUSIC_GAIN, 0);
