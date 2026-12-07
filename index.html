@@ -149,7 +149,7 @@ label.chk input{width:22px;height:22px;accent-color:var(--lamp)}
   <div class="sec">
     <h4>الموسيقى</h4>
     <p class="note">موسيقى تُعاد بلا توقف أثناء اللعب، وتدخل في الفيديو كما تسمعها.</p>
-    <div class="row"><label class="btn pri file">اختر موسيقى<input id="musFile" type="file" accept="audio/*,.mp3"></label><button class="btn" id="musDel">إزالة</button><span class="note" id="musName">بلا موسيقى</span></div>
+    <div class="row"><label class="btn pri file">اختر موسيقى<input id="musFile" type="file" accept="audio/*,.mp3"></label><button class="btn" id="musPlay">استمع</button><button class="btn" id="musStop">أوقف</button><button class="btn" id="musDel">إزالة</button><span class="note" id="musName">بلا موسيقى</span></div>
     <div class="row"><span>ارتفاع صوت الموسيقى:</span><input id="musVol" type="range" min="0" max="1" step="0.05" value="0.5" aria-label="ارتفاع صوت الموسيقى"><output id="oMus">50%</output></div>
   </div>
   <div class="sec">
@@ -483,7 +483,7 @@ async function loadChaserSound(c, blob) {
 async function loadAllChasers() { for (const c of chasers) { await loadChaserLook(c); await loadChaserSound(c); } }
 
 // ---------- sound ----------
-let master = null, listener = null, defaultBuf = null, muted = false, preview = null, musicSrc = null, musicGain = null, musicT0 = 0;
+let master = null, gameBus = null, previewGain = null, listener = null, defaultBuf = null, muted = false, preview = null, musicSrc = null, musicGain = null, musicT0 = 0;
 const noiseBufs = new WeakMap();
 function noiseOf(ctx) { let b = noiseBufs.get(ctx); if (!b) { b = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 1.4), ctx.sampleRate); const d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; noiseBufs.set(ctx, b); } return b; }
 function heartbeat(ctx) {      // a looping heartbeat-and-drone, exactly 1.6 s so it repeats without a click
@@ -516,15 +516,20 @@ const SFX = {   // shared by the live game and the video renderer
 };
 const MUSIC_GAIN = 0.7;
 const voiceRate = c => c.buf ? 1 : 1 - c.j * 0.06;   // guests without a sound share the heartbeat, each a little slower
-function sfx(type, a = 0) { ev(type, a); if (actx) SFX[type](actx, master, actx.currentTime, a); }
+function sfx(type, a = 0) { ev(type, a); if (actx) SFX[type](actx, gameBus, actx.currentTime, a); }
+function setQuiet(q) {   // the settings and the take sheet are silent; the 'listen' buttons still play
+  G.quiet = q; if (gameBus) gameBus.gain.setTargetAtTime(q ? 0 : 1, actx.currentTime, 0.08);
+}
 function addVoice(c) { c.voice = new THREE.PositionalAudio(listener); c.voice.setRefDistance(2.5); c.voice.setRolloffFactor(1.2); c.mesh.add(c.voice); }
 function initAudio() {
   if (actx) { if (actx.state !== 'running') actx.resume(); return; }
   try {
     actx = new (window.AudioContext || window.webkitAudioContext)();
     master = actx.createGain(); master.gain.value = muted ? 0 : 1; master.connect(actx.destination);
+    gameBus = actx.createGain(); gameBus.gain.value = G.quiet ? 0 : 1; gameBus.connect(master);
     THREE.AudioContext.setContext(actx); listener = new THREE.AudioListener(); camera.add(listener); listener.setMasterVolume(muted ? 0 : 1);
-    ambience(actx, master); defaultBuf = heartbeat(actx);
+    listener.gain.disconnect(); listener.gain.connect(gameBus);   // the guests' voices go through the game bus too
+    ambience(actx, gameBus); defaultBuf = heartbeat(actx);
     for (const c of chasers) { addVoice(c); if (c.pendingSnd) { c.pendingSnd = false; loadChaserSound(c); } }
     if (G.music) loadMusic();
   } catch (e) { actx = null; }
@@ -551,7 +556,7 @@ const musicLevel = () => G.musicVol * MUSIC_GAIN;
 function stopMusic() { if (musicSrc) { try { musicSrc.stop(); } catch (e) {} musicSrc.disconnect(); musicSrc = null; } }
 function startMusic() {
   if (!actx || !G.musicBuf) return; stopMusic();
-  if (!musicGain) { musicGain = actx.createGain(); musicGain.connect(master); }
+  if (!musicGain) { musicGain = actx.createGain(); musicGain.connect(gameBus); }
   musicGain.gain.value = musicLevel();
   musicSrc = actx.createBufferSource(); musicSrc.buffer = G.musicBuf; musicSrc.loop = true; musicSrc.connect(musicGain); musicSrc.start(); musicT0 = actx.currentTime;
 }
@@ -767,11 +772,11 @@ function stopRecording() {
   idb.put('take:' + id, take); cfg.takes.unshift({ id, dur, created: take.created, status: 'saved' }); saveCfg(); renderTakes();
   G.playing = false; ui.act.classList.add('hidden'); currentTake = id;
   $('#takeInfo').textContent = `مدتها ${fmtDur(dur)}، وتبدأ في ${names[take.startRoom]}. لن تظهر أي أزرار في الفيديو.`;
-  $('#tkStatus').textContent = ''; $('#takeSheet').classList.remove('hidden');
+  $('#tkStatus').textContent = ''; $('#takeSheet').classList.remove('hidden'); setQuiet(true);
 }
 const fmtDur = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 let currentTake = null;
-function closeTakeSheet() { $('#takeSheet').classList.add('hidden'); if (started && ui.win.classList.contains('hidden') && P.panel.classList.contains('hidden')) G.playing = true; }
+function closeTakeSheet() { $('#takeSheet').classList.add('hidden'); if (P.panel.classList.contains('hidden')) setQuiet(false); if (started && ui.win.classList.contains('hidden') && P.panel.classList.contains('hidden')) G.playing = true; }
 $('#tkLater').addEventListener('click', closeTakeSheet);
 $('#tkDel').addEventListener('click', () => { deleteTake(currentTake); closeTakeSheet(); });
 $('#tkSend').addEventListener('click', async () => { const ok = await sendTake(currentTake, $('#tkStatus')); if (ok) setTimeout(closeTakeSheet, 1600); });
@@ -865,9 +870,13 @@ async function setSoundFile(n, j, f) {
   if (!ok) g.snd = old; saveCfg(); rowUI(n);
 }
 function stopPreview() { if (preview) { try { preview.stop(); } catch (e) {} preview = null; } }
+function playLoop(buf, s, e, rate = 1, vol = 1) {
+  stopPreview(); if (!actx || !buf) return; const g = previewGain = actx.createGain(); g.gain.value = vol; g.connect(master);
+  preview = actx.createBufferSource(); preview.buffer = buf; preview.loop = true; preview.loopStart = s; preview.loopEnd = e; preview.playbackRate.value = rate; preview.connect(g); preview.start(0, s);
+}
 function playPreview(c) {
-  initAudio(); stopPreview(); if (!actx || !c) return; const buf = c.buf || defaultBuf; if (!buf) return; const [s, e] = c.buf ? c.trim : [0, buf.duration];
-  preview = actx.createBufferSource(); preview.buffer = buf; preview.loop = true; preview.loopStart = s; preview.loopEnd = e; preview.playbackRate.value = voiceRate(c); preview.connect(master); preview.start(0, s);
+  initAudio(); if (!c) return; const buf = c.buf || defaultBuf; if (!buf) return; const [s, e] = c.buf ? c.trim : [0, buf.duration];
+  playLoop(buf, s, e, voiceRate(c));
 }
 async function setCount(n, v) {
   const x = R[n]; x.count = v; while (x.guests.length < v) x.guests.push({ img: null, snd: null });
@@ -929,10 +938,13 @@ $('#musFile').addEventListener('change', async e => {
   if (await loadMusic(f)) saveCfg(); else G.music = old;
   musicUI();
 });
-$('#musDel').addEventListener('click', () => { stopMusic(); G.music = null; G.musicBuf = null; saveCfg(); musicUI(); });
+$('#musPlay').addEventListener('click', () => { initAudio(); if (G.musicBuf) playLoop(G.musicBuf, 0, G.musicBuf.duration, 1, musicLevel()); });
+$('#musStop').addEventListener('click', stopPreview);
+$('#musDel').addEventListener('click', () => { stopPreview(); stopMusic(); G.music = null; G.musicBuf = null; saveCfg(); musicUI(); });
 $('#musVol').addEventListener('input', e => {
   G.musicVol = +e.target.value; $('#oMus').textContent = Math.round(G.musicVol * 100) + '%';
   if (musicGain) musicGain.gain.setTargetAtTime(musicLevel(), actx.currentTime, 0.05);
+  if (preview && preview.buffer === G.musicBuf && previewGain) previewGain.gain.setTargetAtTime(musicLevel(), actx.currentTime, 0.05);   // the music preview follows the slider
   ev('mvol', G.musicVol);
 });
 $('#musVol').addEventListener('change', saveCfg);
@@ -944,9 +956,10 @@ function openPanel(from) {
   if (REC && REC.on) stopRecording();
   panelFrom = from; G.playing = false; joy = null; ui.joy.classList.add('hidden'); looks.clear();
   ui.menu.classList.add('hidden'); ui.hud.classList.add('hidden'); ui.act.classList.add('hidden'); P.panel.classList.remove('hidden'); P.panel.scrollTop = 0; renderTakes(); allRows(); musicUI();
+  setQuiet(true);
 }
 function closePanel() {
-  stopPreview(); P.panel.classList.add('hidden'); initAudio(); saveCfg();
+  stopPreview(); P.panel.classList.add('hidden'); initAudio(); saveCfg(); if ($('#takeSheet').classList.contains('hidden')) setQuiet(false);
   if (panelFrom === 'game' && started) { ui.hud.classList.remove('hidden'); wakeRoom(playerRoom, 1.4); G.playing = true; } else ui.menu.classList.remove('hidden');
 }
 const setVideo = on => { document.body.classList.toggle('video', on); ui.exitVideo.classList.toggle('hidden', !on); };
@@ -1054,7 +1067,7 @@ $('#videosList').addEventListener('click', async e => {
 
 // ---------- menu ----------
 function startOrResume() {
-  initAudio(); ui.menu.classList.add('hidden'); ui.hud.classList.remove('hidden');
+  initAudio(); setQuiet(false); ui.menu.classList.add('hidden'); ui.hud.classList.remove('hidden');
   if (!started) { started = true; G.t0 = performance.now(); G.catches = 0; respawn(0); toast('الباب الأول في الزاوية على يمينك… واستعد للركض.', 4500); }
   G.playing = true;
 }
