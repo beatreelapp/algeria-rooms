@@ -161,7 +161,7 @@ label.chk input{width:22px;height:22px;accent-color:var(--lamp)}
     <h4>عام</h4>
     <div class="row"><span>عصا المشي على:</span><button class="btn seg" id="joyL" aria-pressed="true">اليسار</button><button class="btn seg" id="joyR" aria-pressed="false">اليمين</button></div>
     <div class="row"><span>حجم الضيوف:</span><input id="gSize" type="range" min="1.2" max="3.6" step="0.1" value="2.2" aria-label="حجم الضيوف"><output id="oSize">2.2 م</output></div>
-    <div class="row"><span>سرعة الضيوف:</span><input id="gSpeed" type="range" min="0.6" max="1.4" step="0.05" value="1" aria-label="سرعة الضيوف"><output id="oSpeed">100%</output></div>
+    <div class="row"><span>سرعة الضيوف:</span><input id="gSpeed" type="range" min="0.25" max="1.2" step="0.05" value="0.5" aria-label="سرعة الضيوف"><output id="oSpeed">50%</output></div>
     <label class="chk"><input id="gTrim" type="checkbox" checked>احذف الصمت من أول الصوت وآخره تلقائيًا (تكرار بلا انقطاع)</label>
     <div class="row"><button class="btn" id="vidOn">إخفاء الأزرار (للعرض)</button></div>
   </div>
@@ -365,7 +365,7 @@ function updateLights(pr) {
   if (rooms[pr].doorLamp) { doorLight.position.copy(rooms[pr].doorLamp); doorLight.visible = true; } else doorLight.visible = false; [pr - 1, pr, pr + 1].forEach((k, i) => { const r = rooms[Math.max(0, Math.min(11, k))]; bulbs[i].position.copy(r.lamp); bulbs[i].base = r.k === 11 ? 20 : 9; }); }
 
 // ---------- guests ----------
-const G = { playing: false, busy: false, catches: 0, t0: 0, size: 2.2, speed: 1, autoTrim: true };
+const G = { playing: false, busy: false, catches: 0, t0: 0, size: 2.2, speed: 0.5, autoTrim: true };   // slow guests by default: made for filming, not for a hard game
 const chasers = [];
 function placeholderGuest(k) {
   const c = document.createElement('canvas'); c.width = 256; c.height = 320; const g = c.getContext('2d');
@@ -660,7 +660,7 @@ const idb = (() => {
 })();
 const R = Array.from({ length: N + 1 }, () => ({ wall: null, wallOff: 0.5, guest: null, snd: null }));   // per city: media refs {h, ext, name}
 const cfg = { takes: [] };
-const saveCfg = () => { if (RENDER) return; idb.put('cfg', { names: names.slice(), R, size: G.size, speed: G.speed, autoTrim: G.autoTrim, joyRight: ctl.joyRight, takes: cfg.takes }); };
+const saveCfg = () => { if (RENDER) return; idb.put('cfg', { names: names.slice(), R, size: G.size, pace: G.speed, autoTrim: G.autoTrim, joyRight: ctl.joyRight, takes: cfg.takes }); };
 const EXT = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif', 'audio/mpeg': 'mp3', 'audio/mp3': 'mp3', 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/ogg': 'ogg', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/aac': 'aac', 'audio/webm': 'webm' };
 const extOf = (blob, name = '') => EXT[blob.type] || (name.split('.').pop() || 'bin').toLowerCase().slice(0, 5);
 async function hashBlob(blob) { const d = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()); return [...new Uint8Array(d)].slice(0, 12).map(b => b.toString(16).padStart(2, '0')).join(''); }
@@ -896,7 +896,7 @@ async function restore() {
   if (c) {
     if (Array.isArray(c.names)) c.names.forEach((v, k) => { if (k >= 1 && k <= N && v) names[k] = v; });
     if (Array.isArray(c.R)) c.R.forEach((x, k) => { if (x && k >= 1 && k <= N) Object.assign(R[k], x); });
-    G.size = +c.size || 2.2; G.speed = +c.speed || 1; G.autoTrim = c.autoTrim !== false; setJoySide(!!c.joyRight); cfg.takes = c.takes || [];
+    G.size = +c.size || 2.2; G.speed = +c.pace || 0.5; G.autoTrim = c.autoTrim !== false; setJoySide(!!c.joyRight); cfg.takes = c.takes || [];
     P.size.value = G.size; P.oSize.textContent = G.size.toFixed(1) + ' م'; P.speed.value = G.speed; P.oSpeed.textContent = Math.round(G.speed * 100) + '%'; P.trim.checked = G.autoTrim;
   }
   redrawNames(); let any = false;
