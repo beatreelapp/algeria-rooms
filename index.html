@@ -137,7 +137,7 @@ label.chk input{width:22px;height:22px;accent-color:var(--lamp)}
 </style>
 <div id="panel" class="sheet ui hidden" role="dialog" aria-label="الإعدادات">
   <h3>المدن والضيوف والتصوير</h3>
-  <p class="note">لكل مدينة: صورة الحائط الكبير (أفقية عريضة، والمَعلم في وسطها)، وصورة الضيف (PNG بلا خلفية)، وصوت يُعاد كلما انتهى أثناء المطاردة.</p>
+  <p class="note">لكل مدينة: صورة الحائط الكبير (أفقية بنسبة 3:2 مثل صور ChatGPT، فتظهر كاملة)، وصورة الضيف (PNG بلا خلفية)، وصوت يُعاد كلما انتهى أثناء المطاردة.</p>
   <div class="row">
     <label class="btn pri file">صور الحيطان دفعة واحدة<input id="bulkWall" type="file" accept="image/*" multiple></label>
     <label class="btn file">صور الضيوف دفعة واحدة<input id="bulkImg" type="file" accept="image/*" multiple></label>
@@ -201,10 +201,11 @@ const scene = new THREE.Scene(); scene.background = new THREE.Color(0x07060a); s
 const camera = new THREE.PerspectiveCamera(72, 1, 0.05, 140); camera.rotation.order = 'YXZ';
 
 // ---------- the trip: room 0 = start, rooms 1..10 = cities, room 11 = the desert ----------
-const N = 10, H = 4.0, DW = 1.1, DH = 2.65, DOOR_OPEN = 1.55;   // the door matches door.jpg (tall Casbah door)
+const N = 10, DW = 1.1, DH = 2.65, DOOR_OPEN = 1.55;   // the door matches door.jpg (tall Casbah door)
 const CITY = ['الجزائر العاصمة', 'تيبازة', 'وهران', 'تلمسان', 'تيزي وزو', 'قسنطينة', 'المسيلة', 'باتنة', 'غرداية', 'تمنراست'];
 let names = ['البداية', ...CITY, 'الصحراء'];
 const WID = [6, 8, 8.5, 7.5, 9, 8, 8.5, 7.5, 9, 8, 8.5, 7];
+const DEFAULT_WALLS = { 1: 'walls/1.jpg' };   // built-in city pictures; your own picture replaces them
 const DEP = [5, 9, 10, 9, 10, 9, 10, 9, 10, 9, 10, 7];
 const PAL = [['#3a3a42', '#303038'], ['#dfe3e8', '#cdd6e0'], ['#c9b48f', '#b8a27c'], ['#c98a4b', '#b67a3e'], ['#2f5a46', '#264a3a'], ['#8a8a3a', '#77772f'],
   ['#6b2f35', '#57252a'], ['#b5794a', '#9e683f'], ['#7d7266', '#6b6157'], ['#7fa7c9', '#6f95b5'], ['#9c4a2e', '#863f27'], ['#e6d2a8', '#d8c294']];
@@ -218,7 +219,7 @@ function toLocal(r, x, z) { const dx = x - r.ox, dz = z - r.oz; return { x: r.c 
   let yaw = 0;
   for (let k = 0; k <= 11; k++) {
     const w = WID[k], d = DEP[k], s = Math.abs(yaw) < 1e-6 ? 1 : -1;   // s: the side wall that holds the exit door
-    const r = { k, w, d, yaw, s, c: Math.cos(yaw), n: Math.sin(yaw), ex: 0, ez: -d + 1.1, ox: 0, oz: 0, wallOff: 0.5 };
+    const r = { k, w, d, h: Math.round(w / 1.5 * 100) / 100, yaw, s, c: Math.cos(yaw), n: Math.sin(yaw), ex: 0, ez: -d + 1.1, ox: 0, oz: 0, wallOff: 0.5 };
     if (k > 0) { const p = rooms[k - 1], P = toWorld(p, p.s * p.w / 2, p.ez); r.ox = P.x - r.ex * r.c; r.oz = P.z + r.ex * r.n; }
     rooms.push(r); yaw -= s * Math.PI / 2;
   }
@@ -275,7 +276,7 @@ const doorReady = new Promise(res => new THREE.TextureLoader().load('door.jpg', 
 const world = new THREE.Group(); scene.add(world);
 function add(geo, mat, x = 0, y = 0, z = 0, parent = world) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); parent.add(m); return m; }
 function rectGeo(x0, y0, x1, y1) { const s = new THREE.Shape(); s.moveTo(x0, y0); s.lineTo(x1, y0); s.lineTo(x1, y1); s.lineTo(x0, y1); s.closePath(); return new THREE.ShapeGeometry(s); }
-function wallGeo(x0, x1, doorX) {   // a wall in its own frame (x along, y up, facing +z) with an optional doorway
+function wallGeo(x0, x1, doorX, H) {   // a wall in its own frame (x along, y up, facing +z) with an optional doorway
   const s = new THREE.Shape(); s.moveTo(x0, 0);
   if (doorX !== null) { s.lineTo(doorX - DW / 2, 0); s.lineTo(doorX - DW / 2, DH); s.lineTo(doorX + DW / 2, DH); s.lineTo(doorX + DW / 2, 0); }
   s.lineTo(x1, 0); s.lineTo(x1, H); s.lineTo(x0, H); s.closePath(); return new THREE.ShapeGeometry(s);
@@ -283,7 +284,7 @@ function wallGeo(x0, x1, doorX) {   // a wall in its own frame (x along, y up, f
 
 // ---------- the mural: the whole far wall is one picture ----------
 function muralPlaceholder(r) {
-  const c = document.createElement('canvas'); c.width = 1024; c.height = Math.round(1024 * H / r.w); const g = c.getContext('2d'), w = c.width, h = c.height;
+  const c = document.createElement('canvas'); c.width = 1024; c.height = Math.round(1024 * r.h / r.w); const g = c.getContext('2d'), w = c.width, h = c.height;
   if (r.k === 11) {
     const sky = g.createLinearGradient(0, 0, 0, h); sky.addColorStop(0, '#2b1d4a'); sky.addColorStop(0.55, '#f08a4b'); sky.addColorStop(0.75, '#ffd28a'); g.fillStyle = sky; g.fillRect(0, 0, w, h);
     g.fillStyle = '#ffe9b0'; g.beginPath(); g.arc(w * 0.62, h * 0.66, h * 0.13, 0, 7); g.fill();
@@ -305,7 +306,7 @@ function setMural(r, source) {
   if (r.muralMat.map) r.muralMat.map.dispose(); r.muralMat.map = t; r.muralMat.needsUpdate = true; r.muralSrc = source; fitMural(r);
 }
 function fitMural(r) {
-  const t = r.muralMat.map; if (!t) return; const a = r.muralSrc.width / r.muralSrc.height, A = r.w / H;
+  const t = r.muralMat.map; if (!t) return; const a = r.muralSrc.width / r.muralSrc.height, A = r.w / r.h;
   if (a < A) { const f = a / A; t.repeat.set(1, f); t.offset.set(0, (1 - f) * r.wallOff); } else { const f = A / a; t.repeat.set(f, 1); t.offset.set((1 - f) / 2, 0); }
   t.needsUpdate = true;
 }
@@ -313,20 +314,21 @@ function buildRoom(r) {
   const g = new THREE.Group(); g.position.set(r.ox, 0, r.oz); g.rotation.y = r.yaw; world.add(g); r.g = g;
   const wall = lam({ map: makeTex(256, 256, plaster(...PAL[r.k]), 1 / 1.6, 1 / 1.6) });
   add(rectGeo(-r.w / 2, 0, r.w / 2, r.d), floorMat, 0, 0, 0, g).rotation.x = -Math.PI / 2;
-  add(rectGeo(-r.w / 2, -r.d, r.w / 2, 0), ceilMat, 0, H, 0, g).rotation.x = Math.PI / 2;
-  add(wallGeo(-r.w / 2, r.w / 2, r.k ? -r.ex : null), wall, 0, 0, 0, g).rotation.y = Math.PI;
+  add(rectGeo(-r.w / 2, -r.d, r.w / 2, 0), ceilMat, 0, r.h, 0, g).rotation.x = Math.PI / 2;
+  add(wallGeo(-r.w / 2, r.w / 2, r.k ? -r.ex : null, r.h), wall, 0, 0, 0, g).rotation.y = Math.PI;
   for (const side of [-1, 1]) {
     const door = r.k < 11 && side === r.s;
-    const geo = side < 0 ? wallGeo(0, r.d, door ? -r.ez : null) : wallGeo(-r.d, 0, door ? r.ez : null);
+    const geo = side < 0 ? wallGeo(0, r.d, door ? -r.ez : null, r.h) : wallGeo(-r.d, 0, door ? r.ez : null, r.h);
     add(geo, wall, side * r.w / 2, 0, 0, g).rotation.y = -side * Math.PI / 2;
   }
-  r.muralMat = new THREE.MeshBasicMaterial({ fog: false, toneMapped: false });
-  add(new THREE.PlaneGeometry(r.w, H), r.muralMat, 0, H / 2, -r.d + 0.004, g);
+  r.muralMat = new THREE.MeshBasicMaterial({ color: 0xe8e8e8, fog: false, toneMapped: false });
+  add(new THREE.PlaneGeometry(r.w, r.h), r.muralMat, 0, r.h / 2, -r.d + 0.004, g);
   setMural(r, muralPlaceholder(r));
-  add(new THREE.BoxGeometry(0.015, 0.5, 0.015), darkWood, 0, H - 0.25, -r.d / 2, g);
-  add(new THREE.ConeGeometry(0.3, 0.22, 18, 1, true), lam({ color: 0x24382c, side: THREE.DoubleSide }), 0, H - 0.56, -r.d / 2, g);
-  r.bulb = add(new THREE.SphereGeometry(0.075, 12, 10), new THREE.MeshBasicMaterial({ color: 0xfff0c8 }), 0, H - 0.64, -r.d / 2, g);
-  const L = toWorld(r, 0, -r.d / 2 + 1.2); r.lamp = new THREE.Vector3(L.x, H - 0.8, L.z);
+  const BY = 3.36;   // the lamp hangs at the same height in every room, however high the ceiling
+  add(new THREE.BoxGeometry(0.015, r.h - BY - 0.14, 0.015), darkWood, 0, (r.h + BY + 0.14) / 2, -r.d / 2, g);
+  add(new THREE.ConeGeometry(0.3, 0.22, 18, 1, true), lam({ color: 0x24382c, side: THREE.DoubleSide }), 0, BY + 0.08, -r.d / 2, g);
+  r.bulb = add(new THREE.SphereGeometry(0.075, 12, 10), new THREE.MeshBasicMaterial({ color: 0xfff0c8 }), 0, BY, -r.d / 2, g);
+  const L = toWorld(r, 0, -r.d / 2 + 1.2); r.lamp = new THREE.Vector3(L.x, BY - 0.16, L.z);
   if (r.k < 11) {   // a small lamp above the next door, so it is easy to find and looks good on video
     add(new THREE.BoxGeometry(0.07, 0.09, 0.42), new THREE.MeshBasicMaterial({ color: 0xffe2a8 }), r.s * (r.w / 2 - 0.06), DH + 0.66, r.ez, g);
     const D = toWorld(r, r.s * (r.w / 2 - 0.55), r.ez); r.doorLamp = new THREE.Vector3(D.x, DH + 0.55, D.z);
@@ -663,14 +665,17 @@ const EXT = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'im
 const extOf = (blob, name = '') => EXT[blob.type] || (name.split('.').pop() || 'bin').toLowerCase().slice(0, 5);
 async function hashBlob(blob) { const d = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()); return [...new Uint8Array(d)].slice(0, 12).map(b => b.toString(16).padStart(2, '0')).join(''); }
 async function storeMedia(blob, name) { const h = await hashBlob(blob), ref = { h, ext: extOf(blob, name), name: name || '' }; await idb.put('m:' + h, blob); return ref; }
-async function imageCanvas(blob, max) {
-  const url = URL.createObjectURL(blob), img = new Image(); img.src = url; await img.decode();
+async function imageCanvas(src, max) {   // src: a Blob, or the address of a built-in picture
+  const url = typeof src === 'string' ? src : URL.createObjectURL(src), img = new Image(); img.src = url; await img.decode();
   const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
   c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k)); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
   return { c, url };
 }
-async function applyWall(k, blob) { const { c, url } = await imageCanvas(blob, 2048); const r = rooms[k]; r.custom = true; r.wallUrl = url; r.wallOff = R[k].wallOff; setMural(r, c); }
-function clearWall(k) { const r = rooms[k]; r.custom = false; r.wallUrl = ''; setMural(r, muralPlaceholder(r)); }
+async function applyWall(k, src) { const { c, url } = await imageCanvas(src, 2048); const r = rooms[k]; r.custom = true; r.wallUrl = url; setMural(r, c); }
+async function clearWall(k) {   // back to the city's built-in picture, or to the name card
+  const r = rooms[k]; r.custom = false; r.wallUrl = ''; setMural(r, muralPlaceholder(r));
+  if (DEFAULT_WALLS[k]) await applyWall(k, DEFAULT_WALLS[k]).catch(() => {});
+}
 async function applyGuest(k, blob) { const { c, url } = await imageCanvas(blob, 1024); const ch = chasers[k]; setGuestTex(ch, c); ch.url = url; ch.custom = true; }
 function detectTrim(buf) {
   let a = buf.length, b = 0; const th = 0.012;
@@ -750,7 +755,7 @@ P.list.addEventListener('click', e => {
   switch (b.dataset.a) {
     case 'play': playPreview(c); break;
     case 'stop': stopPreview(); break;
-    case 'delwall': R[n].wall = null; clearWall(n); saveCfg(); rowUI(n); break;
+    case 'delwall': R[n].wall = null; saveCfg(); clearWall(n).then(() => rowUI(n)); break;
     case 'delimg': R[n].guest = null; setGuestPlaceholder(c); saveCfg(); rowUI(n); break;
     case 'delsnd': stopPreview(); R[n].snd = null; c.buf = null; c.pending = null; c.trim = [0, 0]; if (c.active) playChaser(c); saveCfg(); rowUI(n); break;
   }
@@ -897,7 +902,8 @@ async function restore() {
   redrawNames(); let any = false;
   for (let n = 1; n <= N; n++) {
     rooms[n].wallOff = R[n].wallOff;
-    if (R[n].wall) { const b = await idb.get('m:' + R[n].wall.h); if (b) { await applyWall(n, b).catch(() => {}); any = true; } }
+    const wb = R[n].wall ? await idb.get('m:' + R[n].wall.h) : null;
+    if (wb) { await applyWall(n, wb).catch(() => {}); any = true; } else await clearWall(n);
     if (R[n].guest) { const b = await idb.get('m:' + R[n].guest.h); if (b) { await applyGuest(n, b).catch(() => {}); any = true; } else setGuestPlaceholder(chasers[n]); } else setGuestPlaceholder(chasers[n]);
     if (R[n].snd) { const b = await idb.get('m:' + R[n].snd.h); if (b) { const p = { blob: b, trim: R[n].snd.trim }; if (actx) await decodeGuestSound(chasers[n], p); else chasers[n].pending = p; } }
     rowUI(n);
@@ -939,7 +945,7 @@ if (RENDER) window.__render = {
     for (let k = 1; k <= N; k++) {
       const s = S.rooms[k]; if (!s) continue;
       rooms[k].wallOff = s.wallOff ?? 0.5;
-      if (s.wall) await applyWall(k, await fetchBlob(`${base}media/${s.wall.h}.${s.wall.ext}`)); else clearWall(k);
+      if (s.wall) await applyWall(k, await fetchBlob(`${base}media/${s.wall.h}.${s.wall.ext}`)); else await clearWall(k);
       if (s.guest) await applyGuest(k, await fetchBlob(`${base}media/${s.guest.h}.${s.guest.ext}`)); else setGuestPlaceholder(chasers[k]);
       if (s.snd) { chasers[k].buf = await dec.decodeAudioData(await (await fetchBlob(`${base}media/${s.snd.h}.${s.snd.ext}`)).arrayBuffer()); chasers[k].trim = s.trim; }
     }
