@@ -1,0 +1,54 @@
+name: Make videos
+
+# Runs when the game sends a new take (takes/<id>.json), or by hand from the Actions tab.
+on:
+  push:
+    paths: ['takes/**.json']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: make-videos
+  cancel-in-progress: false
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+
+      # Only if the game page lives in another repo: set the repository variable GAME_REPO (owner/name)
+      - name: Get the game page from GAME_REPO
+        if: ${{ vars.GAME_REPO != '' }}
+        uses: actions/checkout@v5
+        with:
+          repository: ${{ vars.GAME_REPO }}
+          path: _game
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Install the browser and ffmpeg
+        run: |
+          npm i --no-save --no-package-lock playwright
+          npx playwright install --with-deps chromium
+          command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+
+      - name: Render the new takes
+        env:
+          GAME_DIR: ${{ vars.GAME_REPO != '' && '_game' || '.' }}
+        run: node render/render.mjs
+
+      - name: Save the videos to the repo
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add videos
+          if git diff --cached --quiet; then echo "nothing new"; exit 0; fi
+          git commit -m "New videos"
+          for i in 1 2 3 4 5; do git pull --rebase && git push && exit 0; sleep 6; done
+          exit 1
