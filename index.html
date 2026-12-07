@@ -302,6 +302,8 @@ const doorReady = new Promise(res => new THREE.TextureLoader().load('door.jpg', 
   const b = t.clone(); b.wrapS = THREE.RepeatWrapping; b.repeat.x = -1; b.offset.x = 1; b.needsUpdate = true;   // mirrored inside, so the knocker stays on the opening edge
   doorFaceB.map = b; doorFaceB.needsUpdate = true; res(true);
 }, undefined, () => res(false)));
+const skyReady = new Promise(res => new THREE.TextureLoader().load('skies/dust.jpg', t => res(t), undefined, () => res(null)));   // the dusty sky over the cities
+const DUST = 0xccc5c0;   // the sky's own colour, also the colour of the dust in the air
 const streetReady = new Promise(res => new THREE.TextureLoader().load('floors/street.jpg', t => res(t), undefined, () => res(null)));   // the city street under your feet
 const world = new THREE.Group(); scene.add(world);
 function add(geo, mat, x = 0, y = 0, z = 0, parent = world) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); parent.add(m); return m; }
@@ -356,7 +358,8 @@ function buildRoom(r) {
   r.plaster = BACK ? glow(makeTex(256, 256, backroomsWall, 1 / 1.2, 1 / 1.2), 0.18) : lam({ map: makeTex(256, 256, plaster(...PAL[r.k]), 1 / 1.6, 1 / 1.6) });
   r.floorMat = BACK ? lam({ map: makeTex(256, 256, backroomsCarpet, 1 / 1.5, 1 / 1.5) }) : r.k <= N ? lam({ color: 0x5a5a5a }) : floorMat;
   add(rectGeo(-r.w / 2, 0, r.w / 2, r.d), r.floorMat, 0, 0, 0, g).rotation.x = -Math.PI / 2;
-  add(rectGeo(-r.w / 2, -r.d, r.w / 2, 0), BACK ? glow(makeTex(256, 256, ceilingTiles, 1 / 1.2, 1 / 1.2), 0.12) : ceilMat, 0, r.h, 0, g).rotation.x = Math.PI / 2;
+  const CITY_ROOM = r.k >= 1 && r.k <= N; if (CITY_ROOM) r.skyMat = new THREE.MeshBasicMaterial({ color: DUST, fog: false, toneMapped: false });   // the cities have a sky, not a ceiling
+  add(rectGeo(-r.w / 2, -r.d, r.w / 2, 0), BACK ? glow(makeTex(256, 256, ceilingTiles, 1 / 1.2, 1 / 1.2), 0.12) : CITY_ROOM ? r.skyMat : ceilMat, 0, r.h, 0, g).rotation.x = Math.PI / 2;
   r.walls = {}; r.wallInfo = {};
   r.walls.back = add(wallGeo(-r.w / 2, r.w / 2, r.k ? -r.ex : null, r.h), r.plaster, 0, 0, 0, g); r.walls.back.rotation.y = Math.PI;
   r.wallInfo.back = { x0: -r.w / 2, L: r.w };
@@ -378,9 +381,11 @@ function buildRoom(r) {
   add(new THREE.PlaneGeometry(r.w, r.h), r.muralMat, 0, r.h / 2, -r.d + 0.004, g);
   const BY = 3.36;   // the lamps hang at the same height in every room, however high the ceiling
   for (const lz of r.d > 8 ? [-r.d * 0.3, -r.d * 0.72] : [-r.d / 2]) {
-    add(new THREE.BoxGeometry(0.015, r.h - BY - 0.14, 0.015), darkWood, 0, (r.h + BY + 0.14) / 2, lz, g);
-    add(new THREE.ConeGeometry(0.3, 0.22, 18, 1, true), lam({ color: 0x24382c, side: THREE.DoubleSide }), 0, BY + 0.08, lz, g);
-    r.bulbs.push(add(new THREE.SphereGeometry(0.075, 12, 10), new THREE.MeshBasicMaterial({ color: 0xfff0c8 }), 0, BY, lz, g));
+    if (!CITY_ROOM) {   // nothing hangs from a sky: under it the light simply comes from above
+      add(new THREE.BoxGeometry(0.015, r.h - BY - 0.14, 0.015), darkWood, 0, (r.h + BY + 0.14) / 2, lz, g);
+      add(new THREE.ConeGeometry(0.3, 0.22, 18, 1, true), lam({ color: 0x24382c, side: THREE.DoubleSide }), 0, BY + 0.08, lz, g);
+      r.bulbs.push(add(new THREE.SphereGeometry(0.075, 12, 10), new THREE.MeshBasicMaterial({ color: 0xfff0c8 }), 0, BY, lz, g));
+    }
     const L = toWorld(r, 0, lz + 0.8); r.lamps.push(new THREE.Vector3(L.x, BY - 0.16, L.z));
   }
   if (r.k < 11) {   // a small lamp above the next door, so it is easy to find and looks good on video
@@ -390,6 +395,13 @@ function buildRoom(r) {
   paintRoom(r);
 }
 rooms.forEach(buildRoom);
+skyReady.then(t => {   // one sky stretched over each city room: haze has no shape, so the stretch does not show, and there is one sun
+  if (!t) return; t.colorSpace = THREE.SRGBColorSpace;
+  for (const r of rooms) if (r.skyMat) {
+    const c = t.clone(); c.wrapS = c.wrapT = THREE.ClampToEdgeWrapping; c.repeat.set(1 / r.w, 1 / r.d); c.offset.set(0.5, 1); c.needsUpdate = true;
+    r.skyMat.map = c; r.skyMat.color.set(0xffffff); r.skyMat.needsUpdate = true;
+  }
+});
 streetReady.then(t => {   // the street spans the width of each city room and repeats along its length
   if (!t) return; t.colorSpace = THREE.SRGBColorSpace;
   for (const r of rooms) {
@@ -420,7 +432,7 @@ function buildDoor(k) {
 for (let k = 1; k <= 11; k++) buildDoor(k);
 
 // ---------- light ----------
-scene.add(new THREE.HemisphereLight(0x8a90b0, 0x1c1610, 0.34));
+scene.add(new THREE.HemisphereLight(0xdcd0bf, 0x3a3024, 0.55));
 const bulbs = [0, 1, 2, 3].map(() => { const l = new THREE.PointLight(0xffd59a, 9, 15, 2); l.base = 9; scene.add(l); return l; });
 const doorLight = new THREE.PointLight(0xffc77a, 4.5, 6, 2); scene.add(doorLight);
 function updateLights(pr) {   // the lamps of this room and the next one; the small lamp above this room's exit
@@ -428,6 +440,7 @@ function updateLights(pr) {   // the lamps of this room and the next one; the sm
   bulbs.forEach((b, i) => { if (spots[i]) { b.position.copy(spots[i][0]); b.base = spots[i][1]; } else b.base = 0; });
   if (rooms[pr].doorLamp) { doorLight.position.copy(rooms[pr].doorLamp); doorLight.visible = true; } else doorLight.visible = false;
   if (humGain) humGain.gain.setTargetAtTime(pr === 0 ? HUM : 0, actx.currentTime, 0.3);
+  const fc = pr === 0 ? 0xb9a862 : pr === 11 ? 0xe0a070 : DUST; scene.fog.color.set(fc); scene.background.set(fc);   // far away things fade into the dust, not into black
 }
 
 // ---------- per city settings: pictures, guests, sounds (media refs {h, ext, name}) ----------
@@ -478,6 +491,15 @@ function placeholderGuest(k, j) {
   g.fillStyle = '#ffb648'; g.textAlign = 'center'; g.direction = 'rtl'; g.font = '400 190px Lalezar, Tajawal, sans-serif'; g.fillText('؟', 128, 225);
   return c;
 }
+function speakerIcon(waves) {   // drawn, not an emoji, so it looks the same on the phone and in the video
+  const c = document.createElement('canvas'); c.width = 256; c.height = 192; const g = c.getContext('2d'); g.lineJoin = 'round'; g.lineCap = 'round';
+  const body = () => { g.beginPath(); g.moveTo(40, 72); g.lineTo(78, 72); g.lineTo(122, 36); g.lineTo(122, 156); g.lineTo(78, 120); g.lineTo(40, 120); g.closePath(); };
+  const arcs = (lw, col) => { for (let i = 0; i < waves; i++) { g.beginPath(); g.arc(130, 96, 34 + i * 30, -0.75, 0.75); g.lineWidth = lw; g.strokeStyle = col; g.stroke(); } };
+  g.lineWidth = 22; g.strokeStyle = '#111'; body(); g.stroke(); arcs(26, '#111');
+  g.fillStyle = '#fff'; body(); g.fill(); arcs(12, '#fff');
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+const ICONS = [1, 2, 3].map(speakerIcon);
 function setGuestTex(c, source) { const t = picTex(source); if (c.mesh.material.map) c.mesh.material.map.dispose(); c.mesh.material.map = t; c.mesh.material.needsUpdate = true; c.aspect = source.width / source.height; }
 function setGuestPlaceholder(c) { const cv = placeholderGuest(c.k, c.j); setGuestTex(c, cv); c.url = cv.toDataURL(); c.custom = false; }
 function makeChaser(k, j) {
@@ -486,6 +508,7 @@ function makeChaser(k, j) {
   world.add(mesh);
   const c = { idx: chasers.length, k, j, home: new THREE.Vector3(H0.x, 0, H0.z), pos: new THREE.Vector3(H0.x, 0, H0.z), room: k, mesh, active: false, sounding: false,
     wait: 0, blocked: 0, nav: false, aspect: 0.8, url: '', custom: false, buf: null, trim: [0, 0], voice: null, tok: 0, dead: false };
+  c.icon = new THREE.Sprite(new THREE.SpriteMaterial({ map: ICONS[0], fog: false, toneMapped: false, transparent: true, depthWrite: false })); c.icon.visible = false; world.add(c.icon);
   chasers.push(c); if (listener) addVoice(c); setGuestPlaceholder(c);
   return c;
 }
@@ -493,7 +516,7 @@ function rebuildChasers() {   // one guest object per guest the settings ask for
   for (const c of chasers) {
     c.dead = true; c.tok++;
     if (c.voice) { try { if (c.voice.isPlaying) c.voice.stop(); } catch (e) {} try { c.voice.gain.disconnect(); } catch (e) {} }
-    world.remove(c.mesh); c.mesh.geometry.dispose(); if (c.mesh.material.map) c.mesh.material.map.dispose(); c.mesh.material.dispose();
+    world.remove(c.icon); c.icon.material.dispose(); world.remove(c.mesh); c.mesh.geometry.dispose(); if (c.mesh.material.map) c.mesh.material.map.dispose(); c.mesh.material.dispose();
   }
   chasers.length = 0;
   for (let k = 1; k <= N; k++) for (let j = 0; j < R[k].count; j++) makeChaser(k, j);
@@ -559,7 +582,21 @@ function sfx(type, a = 0) { ev(type, a); if (actx) SFX[type](actx, gameBus, actx
 function setQuiet(q) {   // the settings and the take sheet are silent; the 'listen' buttons still play
   G.quiet = q; if (gameBus) gameBus.gain.setTargetAtTime(q ? 0 : 1, actx.currentTime, 0.08);
 }
-function addVoice(c) { c.voice = new THREE.PositionalAudio(listener); c.voice.setRefDistance(2.5); c.voice.setRolloffFactor(1.2); c.mesh.add(c.voice); }
+const VREF = 2, VROLL = 1.8, VVOL = 1.5;   // near: loud, far: almost gone (the same numbers make the video's sound)
+const voiceGain = d => VVOL * VREF / (VREF + VROLL * Math.max(0, d - VREF));
+const wallBetween = (ra, rb, doorT) => ra !== rb && (Math.abs(ra - rb) > 1 || doorT(Math.max(ra, rb)) < 0.5);   // a closed door between guest and you
+function addVoice(c) {
+  c.voice = new THREE.PositionalAudio(listener); c.voice.setRefDistance(VREF); c.voice.setRolloffFactor(VROLL);
+  c.filter = actx.createBiquadFilter(); c.filter.type = 'lowpass'; c.filter.frequency.value = 20000; c.voice.setFilter(c.filter); c.blk = false;
+  c.mesh.add(c.voice);
+}
+function updateVoices() {   // behind a closed door a guest sounds muffled
+  if (!actx) return;
+  for (const c of chasers) {
+    if (!c.filter) continue; const blk = wallBetween(c.room, playerRoom, k => doors[k].t);
+    if (blk !== c.blk) { c.blk = blk; c.filter.frequency.setTargetAtTime(blk ? 450 : 20000, actx.currentTime, 0.08); }
+  }
+}
 function initAudio() {
   if (actx) { if (actx.state !== 'running') actx.resume(); return; }
   try {
@@ -579,8 +616,8 @@ function playChaser(c) {
   const v = c.voice, buf = c.buf || defaultBuf; if (!v || !buf) return;
   c.tok++; if (v.isPlaying) v.stop();
   const [s, e] = c.buf ? c.trim : [0, buf.duration];
-  v.setBuffer(buf); v.offset = s; v.loopStart = s; v.loopEnd = e > s + 0.05 ? e : buf.duration; v.setLoop(true); v.setVolume(1.15); v.setPlaybackRate(voiceRate(c));
-  v.gain.gain.cancelScheduledValues(actx.currentTime); v.gain.gain.setValueAtTime(1.15, actx.currentTime);
+  v.setBuffer(buf); v.offset = s; v.loopStart = s; v.loopEnd = e > s + 0.05 ? e : buf.duration; v.setLoop(true); v.setVolume(VVOL); v.setPlaybackRate(voiceRate(c));
+  v.gain.gain.cancelScheduledValues(actx.currentTime); v.gain.gain.setValueAtTime(VVOL, actx.currentTime);
   try { v.play(); } catch (err) {}
 }
 function fadeStop(c) {
@@ -659,12 +696,19 @@ function applyFX(fade, scare, scareT) {
 }
 
 // ---------- guests chase you; doors stop them ----------
-function placeChasers(t) {
+function placeChasers(t, scare = 0) {
   for (const c of chasers) {
     const bobY = Math.sin(t * (c.active ? 9 : 2) + c.k + c.j * 1.7) * (c.active ? 0.07 : 0.04);
     c.mesh.scale.set(G.size * c.aspect, G.size, 1);
     c.mesh.position.set(c.pos.x, G.size / 2 + 0.1 + bobY, c.pos.z);
     c.mesh.rotation.y = Math.atan2(camera.position.x - c.pos.x, camera.position.z - c.pos.z);
+    const show = c.active && !scare && (R[c.k].guests[c.j] || {}).icon !== false; c.icon.visible = show;   // 🔊 while the guest is shouting; gone at the catch
+    if (show) {
+      const lv = Math.min(1, voiceGain(Math.hypot(camera.position.x - c.pos.x, camera.position.z - c.pos.z)) / VVOL), map = ICONS[lv > 0.55 ? 2 : lv > 0.22 ? 1 : 0];
+      if (c.icon.material.map !== map) c.icon.material.map = map;
+      const sc = 0.5 * (1 + 0.22 * lv * (0.5 + 0.5 * Math.sin(t * 14 + c.idx)));   // it pulses harder as the guest gets louder
+      c.icon.scale.set(sc, sc * 0.75, 1); c.icon.position.set(c.pos.x, G.size + 0.42 + bobY, c.pos.z);
+    }
   }
 }
 function updateChasers(dt) {
@@ -789,7 +833,7 @@ function snapshotSettings() {
   return { size: G.size, names: names.slice(), showNames: G.showNames,
     music: G.music && G.musicBuf && musicSrc ? { ref: G.music, vol: G.musicVol, offset: r3(musicOffset()) } : null,
     rooms: R.map((x, k) => k === 0 ? null : { wall: x.wall, left: x.left, right: x.right, back: x.back, wallOff: x.wallOff, count: x.count,
-      guests: x.guests.slice(0, x.count).map((g, j) => ({ img: g.img, snd: g.snd ? Object.assign({}, g.snd, { trim: ((chaserOf(k, j) || {}).trim || g.snd.trim || [0, 0]).map(r3) }) : null })) }) };
+      guests: x.guests.slice(0, x.count).map((g, j) => ({ img: g.img, icon: g.icon !== false, snd: g.snd ? Object.assign({}, g.snd, { trim: ((chaserOf(k, j) || {}).trim || g.snd.trim || [0, 0]).map(r3) }) : null })) }) };
 }
 async function startRecording() {
   if (REC && REC.on) return;
@@ -867,6 +911,7 @@ function guestBlock(j) {
   return `<div class="gb" data-j="${j}">
     <h5>الضيف ${j + 1}</h5>
     <div class="row"><img class="thg" alt=""><label class="btn file">صورة الضيف<input type="file" accept="image/*" data-k="img"></label><button class="btn" data-a="delimg">إزالة</button></div>
+    <label class="chk"><input type="checkbox" data-k="icon">أظهر 🔊 فوق رأسه</label>
     <div class="row"><label class="btn file">الصوت<input type="file" accept="audio/*,.mp3" data-k="snd"></label><span class="note sn"></span></div>
     <div class="row"><span>البداية</span><input type="range" class="ts" min="0" max="1" step="0.05" value="0" disabled aria-label="بداية مقطع الضيف ${j + 1}"><output class="os">0.0 ث</output></div>
     <div class="row"><span>النهاية</span><input type="range" class="te" min="0" max="1" step="0.05" value="1" disabled aria-label="نهاية مقطع الضيف ${j + 1}"><output class="oe">0.0 ث</output></div>
@@ -886,7 +931,7 @@ function rowUI(n) {
   for (let j = 0; j < x.count; j++) {
     const c = chaserOf(n, j), gb = gl.children[j], g = x.guests[j] || {}; if (!c) continue;
     const ts = gb.querySelector('.ts'), te = gb.querySelector('.te');
-    gb.querySelector('.thg').src = c.url;
+    gb.querySelector('.thg').src = c.url; gb.querySelector('[data-k="icon"]').checked = g.icon !== false;
     gb.querySelector('.sn').textContent = c.buf ? (g.snd && g.snd.name) || 'صوت' : g.snd ? 'يُحمَّل عند أول ضغطة' : 'صوت افتراضي (نبض قلب)';
     const dur = c.buf ? c.buf.duration : 1;
     for (const s of [ts, te]) { s.max = dur.toFixed(2); s.disabled = !c.buf; }
@@ -930,6 +975,7 @@ P.list.addEventListener('change', e => {
   if (inp.type === 'file') {
     const f = inp.files[0]; inp.value = ''; if (!f) return; const k = inp.dataset.k;
     if (k === 'img') setGuestFile(n, j, f); else if (k === 'snd') setSoundFile(n, j, f); else setWallFile(n, f, k);
+  } else if (inp.dataset.k === 'icon') { R[n].guests[j].icon = inp.checked; saveCfg();
   } else if (inp.type === 'range') { saveCfg(); if (preview && (inp.classList.contains('ts') || inp.classList.contains('te'))) playPreview(chaserOf(n, j)); }
 });
 P.list.addEventListener('input', e => {
@@ -1129,7 +1175,7 @@ function readRoomCfg(x) {   // also reads settings saved by the older version (o
   const t = newRoomCfg(); if (!x) return t;
   for (const key of ['wall', 'left', 'right', 'back']) if (x[key]) t[key] = x[key];
   if (typeof x.wallOff === 'number') t.wallOff = x.wallOff;
-  if (Array.isArray(x.guests)) { t.guests = x.guests.slice(0, MAXG).map(g => ({ img: (g && g.img) || null, snd: (g && g.snd) || null })); t.count = Math.max(1, Math.min(MAXG, +x.count || 1)); }
+  if (Array.isArray(x.guests)) { t.guests = x.guests.slice(0, MAXG).map(g => ({ img: (g && g.img) || null, snd: (g && g.snd) || null, icon: !(g && g.icon === false) })); t.count = Math.max(1, Math.min(MAXG, +x.count || 1)); }
   else if (x.guest || x.snd) t.guests = [{ img: x.guest || null, snd: x.snd || null }];
   while (t.guests.length < t.count) t.guests.push({ img: null, snd: null });
   return t;
@@ -1212,7 +1258,7 @@ if (RENDER) window.__render = {
     try { await document.fonts.ready; redrawNames(); } catch (e) {}
     await doorReady;
     ui.title.textContent = '';   // no title on the video
-    await streetReady;
+    await streetReady; await skyReady;
     return { dur: take.dur, guests: chasers.length };
   },
   async frame(t) {
@@ -1223,7 +1269,7 @@ if (RENDER) window.__render = {
     for (let k = 1; k <= 11; k++) setDoorT(doors[k], s.doors[k]);
     chasers.forEach((c, i) => { c.pos.x = s.ch[i].x; c.pos.z = s.ch[i].z; c.active = !!s.ch[i].on; });
     camera.position.set(pos.x, pos.y + bob, pos.z); camera.rotation.set(pitch, yaw, 0);
-    placeChasers(t); applyFX(s.fade, s.scare, s.scareT);
+    placeChasers(t, s.scare); applyFX(s.fade, s.scare, s.scareT);
     if (s.scare && !ui.scareImg.complete) await ui.scareImg.decode().catch(() => {});
     ui.title.style.opacity = titleOpacity(t);
     renderer.render(scene, camera);
@@ -1261,13 +1307,16 @@ if (RENDER) window.__render = {
       const c = chasers[i]; if (!c) continue;
       const buf = c.buf || beat, [s, e] = c.buf ? c.trim : [0, buf.duration], t1 = t1raw ?? dur;
       const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true; src.loopStart = s; src.loopEnd = e > s + 0.05 ? e : buf.duration; src.playbackRate.value = voiceRate(c);
-      const g = ctx.createGain(), p = ctx.createStereoPanner(); src.connect(g).connect(p).connect(out);
-      g.gain.setValueAtTime(0, t0);
+      const f = ctx.createBiquadFilter(), g = ctx.createGain(), p = ctx.createStereoPanner(); f.type = 'lowpass'; f.frequency.setValueAtTime(20000, 0);
+      src.connect(f).connect(g).connect(p).connect(out);
+      g.gain.setValueAtTime(0, t0); let wasBlk = false;
       for (let t = t0; t < Math.min(dur, t1 + 0.9); t += 1 / 30) {
         const st = stateAt(t), dx = st.ch[i].x - st.px, dz = st.ch[i].z - st.pz, d = Math.max(0.3, Math.hypot(dx, dz));
-        const vol = 1.15 * 2.5 / (2.5 + 1.2 * Math.max(0, d - 2.5)) * (t > t1 ? Math.exp(-(t - t1) / 0.18) : 1);
+        const vol = voiceGain(d) * (t > t1 ? Math.exp(-(t - t1) / 0.18) : 1);
         const pan = Math.max(-1, Math.min(1, (dx / d) * Math.cos(st.yaw) - (dz / d) * Math.sin(st.yaw))) * 0.8;
         g.gain.setValueAtTime(vol, t); p.pan.setValueAtTime(pan, t);
+        const blk = wallBetween(roomAt(st.ch[i].x, st.ch[i].z, c.k), st.room, k => st.doors[k]);
+        if (blk !== wasBlk) { f.frequency.setTargetAtTime(blk ? 450 : 20000, t, 0.08); wasBlk = blk; }
       }
       src.start(t0, s); src.stop(Math.min(dur, t1 + 0.95));
     }
@@ -1285,7 +1334,7 @@ if (!RENDER) renderer.setAnimationLoop(() => {
   updateDoors(dt);
   const pr = roomAt(pos.x, pos.z, playerRoom); if (pr !== playerRoom) { playerRoom = pr; if (started) onEnterRoom(pr); }
   camera.position.set(pos.x, pos.y + bob, pos.z); camera.rotation.set(pitch, yaw, 0);
-  updateChasers(dt); placeChasers(t);
+  updateChasers(dt); updateVoices(); placeChasers(t, FX.scare);
   FX.fade += (FX.fadeTarget - FX.fade) * Math.min(1, dt * 9);
   applyFX(FX.fade, FX.scare, FX.scare ? (performance.now() - FX.scareStart) / 1000 : 0);
   if (REC && REC.on) { const rt = recNow(); if (rt - REC.lastT >= 1 / 30 - 0.002) { REC.frames.push(snapFrame(r3(rt))); REC.lastT = rt; } ui.recTag.textContent = '● ' + fmtDur(rt); if (rt > MAX_REC) stopRecording(); }
@@ -1294,7 +1343,7 @@ if (!RENDER) renderer.setAnimationLoop(() => {
   if (nd !== actDoor) { actDoor = nd; ui.act.classList.toggle('hidden', !nd); }
   if (nd) { const lb = nd.target ? 'أغلق' : 'افتح'; if (ui.act.textContent !== lb) ui.act.textContent = lb; }
   for (const b of bulbs) b.intensity = b.base * (0.95 + Math.random() * 0.08);
-  if (Math.random() < 0.004) { const bs = rooms[playerRoom].bulbs, b = bs[Math.floor(Math.random() * bs.length)]; b.visible = false; setTimeout(() => { b.visible = true; }, 90); }
+  const bs = rooms[playerRoom].bulbs; if (bs.length && Math.random() < 0.004) { const b = bs[Math.floor(Math.random() * bs.length)]; b.visible = false; setTimeout(() => { b.visible = true; }, 90); }
   renderer.render(scene, camera);
 });
 
