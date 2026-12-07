@@ -18,7 +18,7 @@ import { pathToFileURL } from 'node:url';
 
 const ROOT = path.resolve(process.env.DATA_DIR || '.');
 const GAME = path.resolve(process.env.GAME_DIR || ROOT);
-const FPS = 30, VIEW_W = 540, VIEW_H = 960, SCALE = 2, MAX_SEC = 95;
+const FPS = 30, VIEW_W = 540, VIEW_H = 960, SCALE = 2, MAX_SEC = 185;   // the game records up to 3 minutes
 const takesDir = path.join(ROOT, 'takes'), vidDir = path.join(ROOT, 'videos');
 
 // Playwright may be installed next to the repo, not next to this script
@@ -30,7 +30,7 @@ for (const name of ['playwright', 'playwright-core']) {
 if (!pw) { console.error('Playwright is not installed. Run: npm i --no-save playwright'); process.exit(1); }
 const chromium = pw.chromium || pw.default.chromium;
 
-// a tiny local web server: media/ from ROOT, the game page and its own files (door.jpg) from GAME
+// a tiny local web server: media/ from ROOT, the game page and its own files (door.jpg, walls/, guests/) from GAME
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.ogg': 'audio/ogg', '.m4a': 'audio/mp4',
   '.aac': 'audio/aac', '.webm': 'audio/webm' };

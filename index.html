@@ -7,9 +7,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Lalezar&family=Tajawal:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
-/* VOICE: playful dread on a road trip — ten Algerian cities, ten doors, a guest behind each one.
-   IDEA: each room is a city; its far wall is one huge picture of that city, lit like a cinema screen.
-   PICTURE: the live 3D house behind every screen; the city mural is the brightest thing in each room.
+/* VOICE: playful dread on a road trip — ten Algerian cities, ten doors, guests behind each one.
+   IDEA: each room is a city; its picture covers the four walls, and the far wall glows like a cinema screen.
+   PICTURE: the live 3D house behind every screen; the city picture is the brightest thing in each room.
    COLOUR and TYPE: near-black, bulb amber, one sharp red for recording and danger; Lalezar titles, Tajawal text.
    LAYOUT: full-bleed scene, one card anchored at the bottom, a small HUD on top, sheets slide up from the bottom. */
 :root{color-scheme:dark;--night:#0c0b10;--ink:#f1ece3;--lamp:#ffb648;--red:#e5383b;--mute:#b4adbd;--panel:#16141d}
@@ -36,7 +36,6 @@ h1{font-size:clamp(46px,12vw,72px)}h2{font-size:clamp(34px,9vw,50px)}
 .btns{display:flex;flex-wrap:wrap;gap:10px}
 .go{appearance:none;border:0;border-radius:14px;background:var(--lamp);color:#1f1404;font:700 19px/1 Tajawal,sans-serif;padding:16px 22px;min-height:54px;flex:1 1 180px;cursor:pointer}
 .go.sec{background:rgba(255,255,255,.08);color:var(--ink);border:1px solid rgba(255,255,255,.2)}
-.go.rec{background:var(--red);color:#fff}
 .go:disabled{background:#3d3946;color:#cfc8dc;cursor:default}
 .go:focus-visible,.btn:focus-visible,#hud button:focus-visible,#act:focus-visible{outline:3px solid #fff;outline-offset:3px}
 .tag{font-size:14px;color:var(--mute);margin:12px 0 0}
@@ -45,16 +44,16 @@ h1{font-size:clamp(46px,12vw,72px)}h2{font-size:clamp(34px,9vw,50px)}
 <div id="menu" class="ov ui">
   <div class="card">
     <h1>غرف الجزائر</h1>
-    <p class="sub">عشر مدن، عشرة أبواب، وخلف كل باب ضيف لا يحب الزوار.</p>
+    <p class="sub">عشر مدن، عشرة أبواب، وخلف كل باب ضيوف لا يحبون الزوار.</p>
     <div class="rules">
-      <p>افتح الباب وادخل المدينة… <b>ضيفها سيطاردك</b>.</p>
+      <p>افتح الباب وادخل المدينة… <b>ضيوفها سيطاردونك</b>.</p>
       <p>الباب التالي في زاوية الغرفة: افتحه و<b>أغلقه خلفك</b> لتنجو.</p>
       <p>اضغط «سجّل» حين تكون جاهزًا، والخادم يصنع لك فيديو عموديًا نظيفًا.</p>
     </div>
     <p class="ctl touch">إصبع في دائرة المشي للركض، وإصبع في الجهة الأخرى للنظر. زر «افتح» يظهر قرب الأبواب.</p>
     <p class="ctl desk">الأسهم أو W A S D للركض، اسحب بالفأرة للنظر، وE لفتح الأبواب وإغلاقها.</p>
     <div class="btns"><button id="go" class="go" disabled>جارٍ التحميل…</button><button id="cust" class="go sec">المدن والضيوف والتصوير</button></div>
-    <p class="tag" id="hint">ضع لكل مدينة صورة حائط، وصورة ضيف بلا خلفية (PNG)، وصوتًا.</p>
+    <p class="tag" id="hint">لكل مدينة صورة تغطي جدرانها، ومن ضيف إلى خمسة ضيوف، لكل ضيف صورته وصوته.</p>
   </div>
 </div>
 
@@ -74,7 +73,7 @@ h1{font-size:clamp(46px,12vw,72px)}h2{font-size:clamp(34px,9vw,50px)}
 #hud #bRec{background:var(--red);border-color:var(--red);color:#fff;font-weight:700}
 #roomTag{font:18px/1 Lalezar,Tajawal,sans-serif;padding:11px 12px;border-radius:12px;background:rgba(12,11,16,.6);margin-inline-end:auto;flex:0 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media (max-width:380px){#hud button{padding:0 7px;font-size:14px}#roomTag{font-size:16px;padding:12px 9px}}
-#recTag{font:700 16px/1 Tajawal,sans-serif;padding:12px 12px;border-radius:12px;background:var(--red);color:#fff;font-variant-numeric:tabular-nums}
+#recTag{flex:0 0 auto;font:700 16px/1 Tajawal,sans-serif;padding:12px 12px;border-radius:12px;background:var(--red);color:#fff;font-variant-numeric:tabular-nums}
 #act{position:fixed;z-index:5;right:max(18px,env(safe-area-inset-right));bottom:calc(112px + env(safe-area-inset-bottom));width:86px;height:86px;border-radius:50%;border:0;background:var(--lamp);color:#1f1404;font:700 19px Tajawal,sans-serif;box-shadow:0 8px 26px rgba(255,182,72,.35);cursor:pointer}
 #joyRest{position:fixed;z-index:3;left:max(26px,env(safe-area-inset-left));bottom:calc(34px + env(safe-area-inset-bottom));width:120px;height:120px;border-radius:50%;border:2px dashed rgba(255,255,255,.35);background:rgba(255,255,255,.05);pointer-events:none;display:grid;place-items:center;color:rgba(255,255,255,.6);font-size:14px;text-align:center;line-height:1.3}
 @media (pointer:fine){#joyRest{display:none!important}}
@@ -110,18 +109,20 @@ body.video #hud,body.video #toast,body.video #act,body.video #joyRest{visibility
 .row{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:8px 0}
 .btn{appearance:none;min-height:44px;padding:0 14px;border-radius:12px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.06);color:var(--ink);font:500 16px Tajawal,sans-serif;cursor:pointer;display:inline-flex;align-items:center}
 .btn.pri{background:var(--lamp);color:#1f1404;border:0;font-weight:700}
-.btn.red{background:var(--red);color:#fff;border:0;font-weight:700}
 .seg[aria-pressed=true]{background:var(--lamp);color:#1f1404;border-color:var(--lamp);font-weight:700}
+.cnt .btn{min-width:48px;justify-content:center}
 .file{position:relative;overflow:hidden}.file input{position:absolute;inset:0;opacity:0;cursor:pointer;font-size:16px}
 .rm{border-top:1px solid rgba(255,255,255,.1)}
-.rm summary{display:flex;align-items:center;gap:10px;min-height:60px;cursor:pointer;list-style:none}
-.rm summary::-webkit-details-marker{display:none}
-.rm summary b{font:22px/1.1 Lalezar,Tajawal,sans-serif;flex:1}
-.rm summary span{color:var(--lamp);font-size:14px}
+.rm>summary{display:flex;align-items:center;gap:10px;min-height:60px;cursor:pointer;list-style:none}
+.rm>summary::-webkit-details-marker{display:none}
+.rm>summary b{font:22px/1.1 Lalezar,Tajawal,sans-serif;flex:1}
+.rm>summary span{color:var(--lamp);font-size:14px}
+.more>summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--lamp);font-size:15px}
 .thw{width:64px;height:36px;object-fit:cover;border-radius:6px;background:#2a2733}
 .thg{width:36px;height:44px;object-fit:contain;border-radius:6px;background:#2a2733}
 .rb{padding:0 0 12px}
 .rb h5{margin:12px 0 2px;font-size:15px;color:var(--lamp)}
+.gb{border-inline-start:3px solid rgba(255,182,72,.45);padding-inline-start:12px;margin:10px 0}
 .txt{min-height:44px;border-radius:12px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.06);color:var(--ink);font:16px Tajawal,sans-serif;padding:0 12px;flex:1 1 200px}
 .sheet input[type=range]{flex:1;min-width:140px;accent-color:var(--lamp);height:40px}
 .sheet output{min-width:4.2em;font-variant-numeric:tabular-nums;color:var(--mute)}
@@ -137,18 +138,24 @@ label.chk input{width:22px;height:22px;accent-color:var(--lamp)}
 </style>
 <div id="panel" class="sheet ui hidden" role="dialog" aria-label="الإعدادات">
   <h3>المدن والضيوف والتصوير</h3>
-  <p class="note">لكل مدينة: صورة الحائط الكبير (أفقية بنسبة 3:2 مثل صور ChatGPT، فتظهر كاملة)، وصورة الضيف (PNG بلا خلفية)، وصوت يُعاد كلما انتهى أثناء المطاردة.</p>
+  <p class="note">لكل مدينة: صورة تغطي جدرانها الأربعة (أفقية بنسبة 3:2 مثل صور ChatGPT)، ومن ضيف إلى خمسة ضيوف. لكل ضيف صورة (PNG بلا خلفية) وصوت يُعاد كلما انتهى أثناء المطاردة.</p>
   <div class="row">
     <label class="btn pri file">صور الحيطان دفعة واحدة<input id="bulkWall" type="file" accept="image/*" multiple></label>
     <label class="btn file">صور الضيوف دفعة واحدة<input id="bulkImg" type="file" accept="image/*" multiple></label>
     <label class="btn file">الأصوات دفعة واحدة<input id="bulkSnd" type="file" accept="audio/*,.mp3" multiple></label>
   </div>
-  <p class="note">الملفات توزَّع بترتيب أسمائها على المدن من 1 إلى 10. سمِّها 1، 2، 3… ليكون الترتيب كما تريد.</p>
+  <p class="note">الملفات توزَّع بترتيب أسمائها على المدن من 1 إلى 10 (والضيوف والأصوات على الضيف الأول). سمِّها 1، 2، 3… ليكون الترتيب كما تريد.</p>
   <div id="roomsList"></div>
   <div class="sec">
+    <h4>الموسيقى</h4>
+    <p class="note">موسيقى تُعاد بلا توقف أثناء اللعب، وتدخل في الفيديو كما تسمعها.</p>
+    <div class="row"><label class="btn pri file">اختر موسيقى<input id="musFile" type="file" accept="audio/*,.mp3"></label><button class="btn" id="musDel">إزالة</button><span class="note" id="musName">بلا موسيقى</span></div>
+    <div class="row"><span>ارتفاع صوت الموسيقى:</span><input id="musVol" type="range" min="0" max="1" step="0.05" value="0.5" aria-label="ارتفاع صوت الموسيقى"><output id="oMus">50%</output></div>
+  </div>
+  <div class="sec">
     <h4>التصوير والفيديوهات</h4>
-    <p class="note">اللعبة لا تصوّر شاشة هاتفك: تحفظ حركتك فقط، والخادم على GitHub يعيد رسمها فيديو عموديًا 1080×1920.</p>
-    <div class="row"><input id="ghRepo" class="txt" dir="ltr" placeholder="اسم المستودع مثل: beatreelapp/algeria-videos" aria-label="مستودع GitHub"></div>
+    <p class="note">اللعبة لا تصوّر شاشة هاتفك: تحفظ حركتك فقط، والخادم على GitHub يعيد رسمها فيديو عموديًا 1080×1920. أقصى مدة للقطة 3 دقائق.</p>
+    <div class="row"><input id="ghRepo" class="txt" dir="ltr" placeholder="اسم المستودع مثل: beatreelapp/algeria-rooms" aria-label="مستودع GitHub"></div>
     <div class="row"><input id="ghToken" class="txt" dir="ltr" type="password" autocomplete="off" placeholder="رمز GitHub (يُحفظ في هذا الجهاز فقط)" aria-label="رمز GitHub"></div>
     <div class="row"><button class="btn pri" id="ghSave">احفظ واختبر الاتصال</button><span id="ghStatus" class="note"></span></div>
     <h5 style="margin:14px 0 4px;font-size:16px">لقطاتي</h5>
@@ -197,16 +204,17 @@ try { renderer = new THREE.WebGLRenderer({ canvas: $('#c'), antialias: true, pow
 catch (e) { window.__fail('جهازك لا يدعم الرسم ثلاثي الأبعاد في المتصفح.'); throw e; }
 renderer.setPixelRatio(RENDER ? (window.devicePixelRatio || 1) : Math.min(window.devicePixelRatio || 1, 1.75));
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.3;
-const scene = new THREE.Scene(); scene.background = new THREE.Color(0x07060a); scene.fog = new THREE.FogExp2(0x07060a, 0.04);
-const camera = new THREE.PerspectiveCamera(72, 1, 0.05, 140); camera.rotation.order = 'YXZ';
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x07060a); scene.fog = new THREE.FogExp2(0x07060a, 0.03);
+const camera = new THREE.PerspectiveCamera(72, 1, 0.05, 160); camera.rotation.order = 'YXZ';
 
 // ---------- the trip: room 0 = start, rooms 1..10 = cities, room 11 = the desert ----------
-const N = 10, DW = 1.1, DH = 2.65, DOOR_OPEN = 1.55;   // the door matches door.jpg (tall Casbah door)
+const N = 10, MAXG = 5, MAX_REC = 180, DW = 1.1, DH = 2.65, DOOR_OPEN = 1.55;   // the door matches door.jpg (tall Casbah door)
 const CITY = ['الجزائر العاصمة', 'تيبازة', 'وهران', 'تلمسان', 'تيزي وزو', 'قسنطينة', 'المسيلة', 'باتنة', 'غرداية', 'تمنراست'];
 let names = ['البداية', ...CITY, 'الصحراء'];
 const WID = [6, 8, 8.5, 7.5, 9, 8, 8.5, 7.5, 9, 8, 8.5, 7];
-const DEFAULT_WALLS = { 1: 'walls/1.jpg' };   // built-in city pictures; your own picture replaces them
-const DEP = [5, 9, 10, 9, 10, 9, 10, 9, 10, 9, 10, 7];
+const DEP = [5, 18, 20, 18, 20, 18, 20, 18, 20, 18, 20, 7];
+const DEFAULT_WALLS = { 1: 'walls/1.jpg' };          // built-in city pictures; your own picture replaces them
+const DEFAULT_GUESTS = { 1: ['guests/1-1.webp'] };   // built-in guests, by city and place in line
 const PAL = [['#3a3a42', '#303038'], ['#dfe3e8', '#cdd6e0'], ['#c9b48f', '#b8a27c'], ['#c98a4b', '#b67a3e'], ['#2f5a46', '#264a3a'], ['#8a8a3a', '#77772f'],
   ['#6b2f35', '#57252a'], ['#b5794a', '#9e683f'], ['#7d7266', '#6b6157'], ['#7fa7c9', '#6f95b5'], ['#9c4a2e', '#863f27'], ['#e6d2a8', '#d8c294']];
 
@@ -219,7 +227,8 @@ function toLocal(r, x, z) { const dx = x - r.ox, dz = z - r.oz; return { x: r.c 
   let yaw = 0;
   for (let k = 0; k <= 11; k++) {
     const w = WID[k], d = DEP[k], s = Math.abs(yaw) < 1e-6 ? 1 : -1;   // s: the side wall that holds the exit door
-    const r = { k, w, d, h: Math.round(w / 1.5 * 100) / 100, yaw, s, c: Math.cos(yaw), n: Math.sin(yaw), ex: 0, ez: -d + 1.1, ox: 0, oz: 0, wallOff: 0.5 };
+    const r = { k, w, d, h: Math.round(w / 1.5 * 100) / 100, yaw, s, c: Math.cos(yaw), n: Math.sin(yaw), ex: 0, ez: -d + 1.1, ox: 0, oz: 0, wallOff: 0.5,
+      src: { front: null, left: null, right: null, back: null } };   // every wall is 3:2 high, like ChatGPT pictures
     if (k > 0) { const p = rooms[k - 1], P = toWorld(p, p.s * p.w / 2, p.ez); r.ox = P.x - r.ex * r.c; r.oz = P.z + r.ex * r.n; }
     rooms.push(r); yaw -= s * Math.PI / 2;
   }
@@ -233,6 +242,7 @@ function makeTex(w, h, draw, rx = 1, ry = 1) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); t.anisotropy = aniso; return t;
 }
+function picTex(src) { const t = new THREE.CanvasTexture(src); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso; return t; }
 function rrect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
 function grain(g, w, h, amt) { const id = g.getImageData(0, 0, w, h), d = id.data; for (let i = 0; i < d.length; i += 4) { const n = (Math.random() - 0.5) * amt; d[i] += n; d[i + 1] += n; d[i + 2] += n; } g.putImageData(id, 0, 0); }
 const plaster = (base, ink) => (g, w, h) => {
@@ -251,8 +261,7 @@ function floorWood(g, w, h) {
 }
 function doorPanel(g, w, h) {
   g.fillStyle = '#5b3a24'; g.fillRect(0, 0, w, h);
-  g.strokeStyle = 'rgba(25,14,6,.5)'; for (let k = 0; k < 14; k++) { const x = rnd(0, w); g.beginPath(); g.moveTo(x, 0); g.bezierCurveTo(x + rnd(-5, 5), h * 0.3, x + rnd(-5, 5), h * 0.7, x, h); g.stroke(); }
-  for (const [x, y, ww, hh] of [[16, 16, w - 32, h * 0.38], [16, h * 0.5, w - 32, h * 0.44]]) { g.lineWidth = 6; g.strokeStyle = 'rgba(20,10,4,.7)'; g.strokeRect(x, y, ww, hh); g.lineWidth = 2; g.strokeStyle = 'rgba(255,220,170,.18)'; g.strokeRect(x + 5, y + 5, ww - 10, hh - 10); }
+  for (const [x, y, ww, hh] of [[16, 16, w - 32, h * 0.38], [16, h * 0.5, w - 32, h * 0.44]]) { g.lineWidth = 6; g.strokeStyle = 'rgba(20,10,4,.7)'; g.strokeRect(x, y, ww, hh); }
   grain(g, w, h, 14);
 }
 function fitText(g, text, maxW, size, font) { let s = size; do { g.font = `${font.replace('{s}', s)}`; s -= 2; } while (g.measureText(text).width > maxW && s > 10); }
@@ -276,13 +285,20 @@ const doorReady = new Promise(res => new THREE.TextureLoader().load('door.jpg', 
 const world = new THREE.Group(); scene.add(world);
 function add(geo, mat, x = 0, y = 0, z = 0, parent = world) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); parent.add(m); return m; }
 function rectGeo(x0, y0, x1, y1) { const s = new THREE.Shape(); s.moveTo(x0, y0); s.lineTo(x1, y0); s.lineTo(x1, y1); s.lineTo(x0, y1); s.closePath(); return new THREE.ShapeGeometry(s); }
-function wallGeo(x0, x1, doorX, H) {   // a wall in its own frame (x along, y up, facing +z) with an optional doorway
+function wallGeo(x0, x1, doorX, H) {   // a wall in its own frame (x along, y up, facing +z) with an optional doorway; its uv is in metres
   const s = new THREE.Shape(); s.moveTo(x0, 0);
   if (doorX !== null) { s.lineTo(doorX - DW / 2, 0); s.lineTo(doorX - DW / 2, DH); s.lineTo(doorX + DW / 2, DH); s.lineTo(doorX + DW / 2, 0); }
   s.lineTo(x1, 0); s.lineTo(x1, H); s.lineTo(x0, H); s.closePath(); return new THREE.ShapeGeometry(s);
 }
 
-// ---------- the mural: the whole far wall is one picture ----------
+// ---------- the city picture: on the far wall like a screen, and on the three other walls ----------
+function fitPic(t, A, a, off, L = 1, x0 = 0, h = 1) {   // cover-fit a picture (aspect a) on a wall (aspect A); a long wall repeats it
+  let R, O, Ry, Oy, n = 1;
+  if (A < a * 0.98) { R = A / a; O = (1 - R) / 2; Ry = 1; Oy = 0; }                       // the wall is narrower: crop the sides
+  else { n = Math.max(1, Math.floor(A / a + 0.02)); R = n; O = 0; Ry = Math.min(1, a / (A / n)); Oy = (1 - Ry) * off; }   // crop top and bottom
+  t.wrapS = n > 1 ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; t.wrapT = THREE.ClampToEdgeWrapping;
+  t.repeat.set(R / L, Ry / h); t.offset.set(O - x0 * R / L, Oy); t.needsUpdate = true;
+}
 function muralPlaceholder(r) {
   const c = document.createElement('canvas'); c.width = 1024; c.height = Math.round(1024 * r.h / r.w); const g = c.getContext('2d'), w = c.width, h = c.height;
   if (r.k === 11) {
@@ -290,49 +306,64 @@ function muralPlaceholder(r) {
     g.fillStyle = '#ffe9b0'; g.beginPath(); g.arc(w * 0.62, h * 0.66, h * 0.13, 0, 7); g.fill();
     for (const [y, col] of [[0.68, '#c9773c'], [0.78, '#a85d2c'], [0.88, '#7d4220']]) { g.fillStyle = col; g.beginPath(); g.moveTo(0, h); for (let x = 0; x <= w; x += 16) g.lineTo(x, h * y + Math.sin(x / 90 + y * 20) * h * 0.05); g.lineTo(w, h); g.fill(); }
   } else {
-    const [a, b] = PAL[r.k], gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, a); gr.addColorStop(1, '#0d0b10'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    const [a] = PAL[r.k], gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, a); gr.addColorStop(1, '#0d0b10'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
     g.strokeStyle = 'rgba(255,255,255,.25)'; g.lineWidth = 6; g.setLineDash([22, 16]); g.strokeRect(28, 28, w - 56, h - 56); g.setLineDash([]);
   }
   g.textAlign = 'center'; g.direction = 'rtl'; g.fillStyle = '#fff'; g.shadowColor = 'rgba(0,0,0,.7)'; g.shadowBlur = 18;
   const title = r.k === 0 ? 'غرف الجزائر' : names[r.k];
   fitText(g, title, w * 0.86, Math.round(h * 0.3), '400 {s}px Lalezar, Tajawal, sans-serif'); g.fillText(title, w / 2, h * (r.k === 11 ? 0.32 : 0.5));
   g.shadowBlur = 0; g.font = `700 ${Math.round(h * 0.06)}px Tajawal, sans-serif`; g.fillStyle = 'rgba(255,255,255,.82)';
-  const sub = r.k === 0 ? 'عشر مدن… وعشرة أبواب. الباب الأول في الزاوية على يمينك.' : r.k === 11 ? '' : 'ضع صورة الحائط لهذه المدينة من «الإعدادات»';
+  const sub = r.k === 0 ? 'عشر مدن… وعشرة أبواب. الباب الأول في الزاوية على يمينك.' : r.k === 11 ? '' : 'ضع صورة هذه المدينة من «الإعدادات»';
   if (sub) g.fillText(sub, w / 2, h * 0.72);
   return c;
 }
-function setMural(r, source) {
-  const t = new THREE.CanvasTexture(source); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
-  if (r.muralMat.map) r.muralMat.map.dispose(); r.muralMat.map = t; r.muralMat.needsUpdate = true; r.muralSrc = source; fitMural(r);
-}
+function setMural(r, source) { const t = picTex(source); if (r.muralMat.map) r.muralMat.map.dispose(); r.muralMat.map = t; r.muralMat.needsUpdate = true; r.muralSrc = source; fitMural(r); }
 function fitMural(r) {
-  const t = r.muralMat.map; if (!t) return; const a = r.muralSrc.width / r.muralSrc.height, A = r.w / r.h;
-  if (a < A) { const f = a / A; t.repeat.set(1, f); t.offset.set(0, (1 - f) * r.wallOff); } else { const f = A / a; t.repeat.set(f, 1); t.offset.set((1 - f) / 2, 0); }
-  t.needsUpdate = true;
+  const t = r.muralMat.map; if (t) fitPic(t, r.w / r.h, r.muralSrc.width / r.muralSrc.height, r.wallOff);
+  for (const side of ['left', 'right', 'back']) {
+    const m = r.walls[side], src = r.src[side] || r.src.front; if (!src || m.material === r.plaster) continue;
+    const wi = r.wallInfo[side]; fitPic(m.material.map, wi.L / r.h, src.width / src.height, r.wallOff, wi.L, wi.x0, r.h);
+  }
+}
+function paintRoom(r) {   // the far wall glows; the other walls carry the same picture but take the room's light
+  setMural(r, r.src.front || muralPlaceholder(r));
+  for (const side of ['left', 'right', 'back']) {
+    const m = r.walls[side], src = r.src[side] || r.src.front;
+    if (m.material !== r.plaster) { m.material.map.dispose(); m.material.dispose(); }
+    if (!src) { m.material = r.plaster; continue; }
+    const t = picTex(src); m.material = lam({ map: t, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.3 });
+  }
+  fitMural(r);
 }
 function buildRoom(r) {
   const g = new THREE.Group(); g.position.set(r.ox, 0, r.oz); g.rotation.y = r.yaw; world.add(g); r.g = g;
-  const wall = lam({ map: makeTex(256, 256, plaster(...PAL[r.k]), 1 / 1.6, 1 / 1.6) });
+  r.plaster = lam({ map: makeTex(256, 256, plaster(...PAL[r.k]), 1 / 1.6, 1 / 1.6) });
   add(rectGeo(-r.w / 2, 0, r.w / 2, r.d), floorMat, 0, 0, 0, g).rotation.x = -Math.PI / 2;
   add(rectGeo(-r.w / 2, -r.d, r.w / 2, 0), ceilMat, 0, r.h, 0, g).rotation.x = Math.PI / 2;
-  add(wallGeo(-r.w / 2, r.w / 2, r.k ? -r.ex : null, r.h), wall, 0, 0, 0, g).rotation.y = Math.PI;
+  r.walls = {}; r.wallInfo = {};
+  r.walls.back = add(wallGeo(-r.w / 2, r.w / 2, r.k ? -r.ex : null, r.h), r.plaster, 0, 0, 0, g); r.walls.back.rotation.y = Math.PI;
+  r.wallInfo.back = { x0: -r.w / 2, L: r.w };
   for (const side of [-1, 1]) {
-    const door = r.k < 11 && side === r.s;
+    const door = r.k < 11 && side === r.s, key = side < 0 ? 'left' : 'right';
     const geo = side < 0 ? wallGeo(0, r.d, door ? -r.ez : null, r.h) : wallGeo(-r.d, 0, door ? r.ez : null, r.h);
-    add(geo, wall, side * r.w / 2, 0, 0, g).rotation.y = -side * Math.PI / 2;
+    r.walls[key] = add(geo, r.plaster, side * r.w / 2, 0, 0, g); r.walls[key].rotation.y = -side * Math.PI / 2;
+    r.wallInfo[key] = { x0: side < 0 ? 0 : -r.d, L: r.d };
   }
   r.muralMat = new THREE.MeshBasicMaterial({ color: 0xe8e8e8, fog: false, toneMapped: false });
   add(new THREE.PlaneGeometry(r.w, r.h), r.muralMat, 0, r.h / 2, -r.d + 0.004, g);
-  setMural(r, muralPlaceholder(r));
-  const BY = 3.36;   // the lamp hangs at the same height in every room, however high the ceiling
-  add(new THREE.BoxGeometry(0.015, r.h - BY - 0.14, 0.015), darkWood, 0, (r.h + BY + 0.14) / 2, -r.d / 2, g);
-  add(new THREE.ConeGeometry(0.3, 0.22, 18, 1, true), lam({ color: 0x24382c, side: THREE.DoubleSide }), 0, BY + 0.08, -r.d / 2, g);
-  r.bulb = add(new THREE.SphereGeometry(0.075, 12, 10), new THREE.MeshBasicMaterial({ color: 0xfff0c8 }), 0, BY, -r.d / 2, g);
-  const L = toWorld(r, 0, -r.d / 2 + 1.2); r.lamp = new THREE.Vector3(L.x, BY - 0.16, L.z);
+  const BY = 3.36;   // the lamps hang at the same height in every room, however high the ceiling
+  r.lamps = []; r.bulbs = [];
+  for (const lz of r.d > 8 ? [-r.d * 0.3, -r.d * 0.72] : [-r.d / 2]) {
+    add(new THREE.BoxGeometry(0.015, r.h - BY - 0.14, 0.015), darkWood, 0, (r.h + BY + 0.14) / 2, lz, g);
+    add(new THREE.ConeGeometry(0.3, 0.22, 18, 1, true), lam({ color: 0x24382c, side: THREE.DoubleSide }), 0, BY + 0.08, lz, g);
+    r.bulbs.push(add(new THREE.SphereGeometry(0.075, 12, 10), new THREE.MeshBasicMaterial({ color: 0xfff0c8 }), 0, BY, lz, g));
+    const L = toWorld(r, 0, lz + 0.8); r.lamps.push(new THREE.Vector3(L.x, BY - 0.16, L.z));
+  }
   if (r.k < 11) {   // a small lamp above the next door, so it is easy to find and looks good on video
     add(new THREE.BoxGeometry(0.07, 0.09, 0.42), new THREE.MeshBasicMaterial({ color: 0xffe2a8 }), r.s * (r.w / 2 - 0.06), DH + 0.66, r.ez, g);
     const D = toWorld(r, r.s * (r.w / 2 - 0.55), r.ez); r.doorLamp = new THREE.Vector3(D.x, DH + 0.55, D.z);
   }
+  paintRoom(r);
 }
 rooms.forEach(buildRoom);
 
@@ -354,43 +385,104 @@ function buildDoor(k) {
   doors[k].redraw();
 }
 for (let k = 1; k <= 11; k++) buildDoor(k);
-function redrawNames() { for (const d of doors) if (d) d.redraw(); for (const r of rooms) if (!r.custom) setMural(r, muralPlaceholder(r)); }
-try { document.fonts.load('400 40px Lalezar').then(redrawNames).catch(() => {}); } catch (e) {}
 
 // ---------- light ----------
 scene.add(new THREE.HemisphereLight(0x8a90b0, 0x1c1610, 0.34));
-const bulbs = [0, 1, 2].map(() => { const l = new THREE.PointLight(0xffd59a, 9, 15, 2); l.base = 9; scene.add(l); return l; });
+const bulbs = [0, 1, 2, 3].map(() => { const l = new THREE.PointLight(0xffd59a, 9, 15, 2); l.base = 9; scene.add(l); return l; });
 const doorLight = new THREE.PointLight(0xffc77a, 4.5, 6, 2); scene.add(doorLight);
-function updateLights(pr) {
-  if (rooms[pr].doorLamp) { doorLight.position.copy(rooms[pr].doorLamp); doorLight.visible = true; } else doorLight.visible = false; [pr - 1, pr, pr + 1].forEach((k, i) => { const r = rooms[Math.max(0, Math.min(11, k))]; bulbs[i].position.copy(r.lamp); bulbs[i].base = r.k === 11 ? 20 : 9; }); }
+function updateLights(pr) {   // the lamps of this room and the next one; the small lamp above this room's exit
+  const spots = []; for (const k of [pr, pr + 1]) if (rooms[k]) for (const p of rooms[k].lamps) spots.push([p, k === 11 ? 20 : 9]);
+  bulbs.forEach((b, i) => { if (spots[i]) { b.position.copy(spots[i][0]); b.base = spots[i][1]; } else b.base = 0; });
+  if (rooms[pr].doorLamp) { doorLight.position.copy(rooms[pr].doorLamp); doorLight.visible = true; } else doorLight.visible = false;
+}
 
-// ---------- guests ----------
-const G = { playing: false, busy: false, catches: 0, t0: 0, size: 2.2, speed: 0.5, autoTrim: true };   // slow guests by default: made for filming, not for a hard game
+// ---------- per city settings: pictures, guests, sounds (media refs {h, ext, name}) ----------
+const newRoomCfg = () => ({ wall: null, left: null, right: null, back: null, wallOff: 0.5, count: 1, guests: [{ img: null, snd: null }] });
+const R = Array.from({ length: N + 1 }, newRoomCfg);
+const G = { playing: false, busy: false, catches: 0, t0: 0, size: 2.2, speed: 0.5, autoTrim: true, music: null, musicBuf: null, musicVol: 0.5 };   // slow guests: made for filming
+
+// ---------- media: the same picture or sound is read once ----------
+let mediaBase = '', decodeCtx = null, actx = null;
+const getMedia = ref => RENDER ? fetchBlob(`${mediaBase}media/${ref.h}.${ref.ext}`) : idb.get('m:' + ref.h);
+const imgCache = new Map(), bufCache = new Map();
+function cached(map, key, make) { if (!map.has(key)) { const p = make(); map.set(key, p); p.catch(() => map.delete(key)); } return map.get(key); }
+async function imageCanvas(src, max) {   // src: a Blob, or the address of a built-in picture
+  const url = typeof src === 'string' ? src : URL.createObjectURL(src), img = new Image(); img.src = url; await img.decode();
+  const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k)); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  return { c, url };
+}
+async function picOf(ref, def, max, blob) {   // your picture, else the built-in one, else null
+  try {
+    if (ref) { const key = `m:${ref.h}@${max}`; if (imgCache.has(key)) return await imgCache.get(key); const b = blob || await getMedia(ref); if (b) return await cached(imgCache, key, () => imageCanvas(b, max)); }
+    if (def) return await cached(imgCache, `${def}@${max}`, () => imageCanvas(def, max));
+  } catch (e) {}
+  return null;
+}
+function decodeRef(ref, blob) {
+  return cached(bufCache, ref.h, async () => { const b = blob || await getMedia(ref); if (!b) throw new Error('missing'); return (RENDER ? decodeCtx : actx).decodeAudioData(await b.arrayBuffer()); });
+}
+async function loadWalls(k) {
+  const r = rooms[k], x = R[k]; r.wallOff = x.wallOff;
+  const front = await picOf(x.wall, DEFAULT_WALLS[k], 2048);
+  r.src = { front: front && front.c, left: null, right: null, back: null }; r.wallUrl = front ? front.url : '';
+  for (const side of ['left', 'right', 'back']) { const p = x[side] ? await picOf(x[side], null, 2048) : null; r.src[side] = p && p.c; }
+  paintRoom(r);
+}
+function redrawNames() { for (const d of doors) if (d) d.redraw(); for (const r of rooms) if (!r.src.front) setMural(r, muralPlaceholder(r)); }
+try { document.fonts.load('400 40px Lalezar').then(redrawNames).catch(() => {}); } catch (e) {}
+
+// ---------- guests: 1 to 5 per city, each from its own corner ----------
 const chasers = [];
-function placeholderGuest(k) {
-  const c = document.createElement('canvas'); c.width = 256; c.height = 320; const g = c.getContext('2d');
+const SPOTS = [[1, 0.5], [-1, 0.62], [1, 0.82], [-1, 0.34], [0, 0.9]];   // [side, from the exit side; how deep in the room]
+const chaserOf = (k, j) => chasers.find(c => c.k === k && c.j === j);
+function placeholderGuest(k, j) {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 320; const g = c.getContext('2d'), label = 'ضيف ' + names[k] + (R[k].count > 1 ? ' ' + (j + 1) : '');
   g.fillStyle = 'rgba(20,18,26,.92)'; rrect(g, 8, 8, 240, 304, 26); g.fill();
   g.setLineDash([14, 10]); g.lineWidth = 6; g.strokeStyle = '#ffb648'; rrect(g, 14, 14, 228, 292, 22); g.stroke();
   g.fillStyle = '#ffb648'; g.textAlign = 'center'; g.direction = 'rtl'; g.font = '400 150px Lalezar, Tajawal, sans-serif'; g.fillText('؟', 128, 190);
-  g.fillStyle = '#f1ece3'; fitText(g, 'ضيف ' + names[k], 220, 28, '700 {s}px Tajawal, sans-serif'); g.fillText('ضيف ' + names[k], 128, 268);
+  g.fillStyle = '#f1ece3'; fitText(g, label, 220, 28, '700 {s}px Tajawal, sans-serif'); g.fillText(label, 128, 268);
   return c;
 }
-function setGuestTex(c, source) {
-  const t = new THREE.CanvasTexture(source); t.colorSpace = THREE.SRGBColorSpace;
-  if (c.mesh.material.map) c.mesh.material.map.dispose(); c.mesh.material.map = t; c.mesh.material.needsUpdate = true; c.aspect = source.width / source.height;
-}
-function setGuestPlaceholder(c) { const cv = placeholderGuest(c.k); setGuestTex(c, cv); c.url = cv.toDataURL(); c.custom = false; }
-for (let k = 1; k <= N; k++) {
-  const r = rooms[k], H0 = toWorld(r, r.s * (r.w / 2 - 1.3), -r.d * 0.5);
+function setGuestTex(c, source) { const t = picTex(source); if (c.mesh.material.map) c.mesh.material.map.dispose(); c.mesh.material.map = t; c.mesh.material.needsUpdate = true; c.aspect = source.width / source.height; }
+function setGuestPlaceholder(c) { const cv = placeholderGuest(c.k, c.j); setGuestTex(c, cv); c.url = cv.toDataURL(); c.custom = false; }
+function makeChaser(k, j) {
+  const r = rooms[k], sp = SPOTS[j], lx = sp[0] === 0 ? 0 : r.s * sp[0] * (r.w / 2 - 1.3), H0 = toWorld(r, lx, -r.d * sp[1]);
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ transparent: true, alphaTest: 0.05, side: THREE.DoubleSide }));
   world.add(mesh);
-  chasers[k] = { k, home: new THREE.Vector3(H0.x, 0, H0.z), pos: new THREE.Vector3(H0.x, 0, H0.z), room: k, mesh, active: false, wait: 0, blocked: 0, nav: false,
-    aspect: 0.8, url: '', custom: false, buf: null, trim: [0, 0], voice: null, tok: 0 };
-  setGuestPlaceholder(chasers[k]);
+  const c = { idx: chasers.length, k, j, home: new THREE.Vector3(H0.x, 0, H0.z), pos: new THREE.Vector3(H0.x, 0, H0.z), room: k, mesh, active: false, sounding: false,
+    wait: 0, blocked: 0, nav: false, aspect: 0.8, url: '', custom: false, buf: null, trim: [0, 0], voice: null, tok: 0, dead: false };
+  chasers.push(c); if (listener) addVoice(c); setGuestPlaceholder(c);
+  return c;
 }
+function rebuildChasers() {   // one guest object per guest the settings ask for, in a fixed order (city, then place in line)
+  for (const c of chasers) {
+    c.dead = true; c.tok++;
+    if (c.voice) { try { if (c.voice.isPlaying) c.voice.stop(); } catch (e) {} try { c.voice.gain.disconnect(); } catch (e) {} }
+    world.remove(c.mesh); c.mesh.geometry.dispose(); if (c.mesh.material.map) c.mesh.material.map.dispose(); c.mesh.material.dispose();
+  }
+  chasers.length = 0;
+  for (let k = 1; k <= N; k++) for (let j = 0; j < R[k].count; j++) makeChaser(k, j);
+}
+async function loadChaserLook(c) {
+  const g = R[c.k].guests[c.j] || {}, p = await picOf(g.img, (DEFAULT_GUESTS[c.k] || [])[c.j], 1024);
+  if (c.dead) return;
+  if (p) { setGuestTex(c, p.c); c.url = p.url; c.custom = true; } else setGuestPlaceholder(c);
+}
+async function loadChaserSound(c, blob) {
+  const s = (R[c.k].guests[c.j] || {}).snd;
+  if (!s) { c.buf = null; c.trim = [0, 0]; if (c.active) playChaser(c); return true; }
+  if (!RENDER && !actx) { c.pendingSnd = true; return true; }
+  try {
+    const buf = await decodeRef(s, blob); if (c.dead) return true;
+    c.buf = buf; c.trim = s.trim && s.trim[1] <= buf.duration + 0.01 ? s.trim.slice() : G.autoTrim ? detectTrim(buf) : [0, buf.duration]; s.trim = c.trim.slice();
+    if (c.active) playChaser(c); return true;
+  } catch (e) { if (!RENDER) toast(`تعذّر قراءة صوت ضيف في ${names[c.k]}. جرّب ملف mp3 آخر.`, 3500); return false; }
+}
+async function loadAllChasers() { for (const c of chasers) { await loadChaserLook(c); await loadChaserSound(c); } }
 
 // ---------- sound ----------
-let actx = null, master = null, listener = null, defaultBuf = null, muted = false, preview = null;
+let master = null, listener = null, defaultBuf = null, muted = false, preview = null, musicSrc = null, musicGain = null, musicT0 = 0;
 const noiseBufs = new WeakMap();
 function noiseOf(ctx) { let b = noiseBufs.get(ctx); if (!b) { b = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 1.4), ctx.sampleRate); const d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; noiseBufs.set(ctx, b); } return b; }
 function heartbeat(ctx) {      // a looping heartbeat-and-drone, exactly 1.6 s so it repeats without a click
@@ -421,7 +513,10 @@ const SFX = {   // shared by the live game and the video renderer
   creak: (ctx, out, t, open) => { noiseHit(ctx, out, t, open ? 700 : 500, 0.12, 0.5, 'bandpass', open ? 1400 : 300); if (!open) noiseHit(ctx, out, t + 0.33, 150, 0.5, 0.22, 'lowpass'); },
   scream: (ctx, out, t) => { noiseHit(ctx, out, t, 1800, 0.7, 0.9, 'bandpass', 500); noiseHit(ctx, out, t, 300, 0.6, 0.6, 'lowpass'); },
 };
+const MUSIC_GAIN = 0.7;
+const voiceRate = c => c.buf ? 1 : 1 - c.j * 0.06;   // guests without a sound share the heartbeat, each a little slower
 function sfx(type, a = 0) { ev(type, a); if (actx) SFX[type](actx, master, actx.currentTime, a); }
+function addVoice(c) { c.voice = new THREE.PositionalAudio(listener); c.voice.setRefDistance(2.5); c.voice.setRolloffFactor(1.2); c.mesh.add(c.voice); }
 function initAudio() {
   if (actx) { if (actx.state !== 'running') actx.resume(); return; }
   try {
@@ -429,57 +524,73 @@ function initAudio() {
     master = actx.createGain(); master.gain.value = muted ? 0 : 1; master.connect(actx.destination);
     THREE.AudioContext.setContext(actx); listener = new THREE.AudioListener(); camera.add(listener); listener.setMasterVolume(muted ? 0 : 1);
     ambience(actx, master); defaultBuf = heartbeat(actx);
-    for (const c of chasers) if (c) { c.voice = new THREE.PositionalAudio(listener); c.voice.setRefDistance(2.5); c.voice.setRolloffFactor(1.2); c.mesh.add(c.voice); }
-    for (const c of chasers) if (c && c.pending) { const p = c.pending; c.pending = null; decodeGuestSound(c, p); }
+    for (const c of chasers) { addVoice(c); if (c.pendingSnd) { c.pendingSnd = false; loadChaserSound(c); } }
+    if (G.music) loadMusic();
   } catch (e) { actx = null; }
 }
 function playChaser(c) {
-  ev('von', c.k);
+  ev('von', c.idx);
   const v = c.voice, buf = c.buf || defaultBuf; if (!v || !buf) return;
   c.tok++; if (v.isPlaying) v.stop();
   const [s, e] = c.buf ? c.trim : [0, buf.duration];
-  v.setBuffer(buf); v.offset = s; v.loopStart = s; v.loopEnd = e > s + 0.05 ? e : buf.duration; v.setLoop(true); v.setVolume(1.15);
+  v.setBuffer(buf); v.offset = s; v.loopStart = s; v.loopEnd = e > s + 0.05 ? e : buf.duration; v.setLoop(true); v.setVolume(1.15); v.setPlaybackRate(voiceRate(c));
+  v.gain.gain.cancelScheduledValues(actx.currentTime); v.gain.gain.setValueAtTime(1.15, actx.currentTime);
   try { v.play(); } catch (err) {}
 }
 function fadeStop(c) {
-  if (c.sounding) ev('voff', c.k);
+  if (c.sounding) ev('voff', c.idx);
   const v = c.voice; if (!v || !v.isPlaying || !actx) return;
   v.gain.gain.setTargetAtTime(0, actx.currentTime, 0.18); const tok = ++c.tok;
   setTimeout(() => { if (c.tok === tok && v.isPlaying) v.stop(); }, 900);
 }
 function activate(c, delay) { c.active = true; c.sounding = true; c.wait = delay; c.blocked = 0; playChaser(c); }
 function deactivate(c) { c.active = false; fadeStop(c); c.sounding = false; }
+// background music: loops forever; its volume is part of the take, so the video sounds the same
+const musicLevel = () => G.musicVol * MUSIC_GAIN;
+function stopMusic() { if (musicSrc) { try { musicSrc.stop(); } catch (e) {} musicSrc.disconnect(); musicSrc = null; } }
+function startMusic() {
+  if (!actx || !G.musicBuf) return; stopMusic();
+  if (!musicGain) { musicGain = actx.createGain(); musicGain.connect(master); }
+  musicGain.gain.value = musicLevel();
+  musicSrc = actx.createBufferSource(); musicSrc.buffer = G.musicBuf; musicSrc.loop = true; musicSrc.connect(musicGain); musicSrc.start(); musicT0 = actx.currentTime;
+}
+const musicOffset = () => musicSrc && G.musicBuf ? (actx.currentTime - musicT0) % G.musicBuf.duration : 0;
+async function loadMusic(blob) {
+  if (!actx || !G.music) return false;
+  try { G.musicBuf = await decodeRef(G.music, blob); startMusic(); musicUI(); return true; }
+  catch (e) { toast('تعذّر قراءة ملف الموسيقى. جرّب ملف mp3 آخر.', 3500); return false; }
+}
 
 // ---------- game state ----------
 const pos = new THREE.Vector3(0, 1.6, -1.2);
 let yaw = 0, pitch = 0, bob = 0, walked = 0, stepAcc = 0, started = false, playerRoom = 0, actDoor = null;
-const FX = { fade: 0, fadeTarget: 0, scareK: 0, scareStart: 0 };
+const FX = { fade: 0, fadeTarget: 0, scare: 0, scareStart: 0 };   // scare: the index + 1 of the guest who caught you
 const wait = ms => new Promise(r => setTimeout(r, ms));
 let toastTimer;
 function toast(msg, ms) { ui.toast.textContent = msg; ui.toast.style.opacity = 1; clearTimeout(toastTimer); toastTimer = setTimeout(() => { ui.toast.style.opacity = 0; }, ms); }
 function setRoomTag(k) { ui.roomTag.textContent = k === 0 ? 'البداية' : k === 11 ? 'الصحراء' : names[k]; }
 function spawnAt(k) { const r = rooms[k], P = toWorld(r, k ? r.ex : 0, k ? -1.0 : -1.2); pos.set(P.x, 1.6, P.z); yaw = r.yaw; pitch = 0; }
+function wakeRoom(k, delay) { for (const c of chasers) if (c.k === k && !c.active) activate(c, delay + c.j * 0.6); }
 function respawn(k) {
-  for (const c of chasers) if (c) { deactivate(c); c.pos.copy(c.home); c.room = c.k; c.nav = false; }
+  for (const c of chasers) { deactivate(c); c.pos.copy(c.home); c.room = c.k; c.nav = false; }
   for (let i = Math.max(1, k); i <= 11; i++) { const d = doors[i]; d.t = d.target = 0; d.pivot.rotation.y = 0; }
-  spawnAt(k); playerRoom = k; updateLights(k); setRoomTag(k);
-  if (chasers[k]) activate(chasers[k], 1.4);
+  spawnAt(k); playerRoom = k; updateLights(k); setRoomTag(k); wakeRoom(k, 1.4);
 }
 function onEnterRoom(k) {
   updateLights(k); setRoomTag(k);
   if (k === 11) { win(); return; }
-  const c = chasers[k]; if (c && !c.active) activate(c, 0.7);
-  for (const o of chasers) if (o && o.active && k - o.room >= 2) deactivate(o);
+  wakeRoom(k, 0.7);
+  for (const o of chasers) if (o.active && k - o.room >= 2) deactivate(o);
 }
 async function caught(c) {
   if (G.busy) return; G.busy = true; G.catches++;
-  FX.scareK = c.k; FX.scareStart = performance.now(); sfx('scream');
+  FX.scare = c.idx + 1; FX.scareStart = performance.now(); sfx('scream');
   await wait(1000); FX.fadeTarget = 1; await wait(450);
-  FX.scareK = 0; respawn(playerRoom); await wait(150); FX.fadeTarget = 0; G.busy = false;
+  FX.scare = 0; respawn(playerRoom); await wait(150); FX.fadeTarget = 0; G.busy = false;
 }
 function win() {
   if (REC && REC.on) stopRecording();
-  G.playing = false; for (const c of chasers) if (c) deactivate(c);
+  G.playing = false; for (const c of chasers) deactivate(c);
   const s = Math.round((performance.now() - G.t0) / 1000);
   ui.wtime.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; ui.wcaught.textContent = G.catches;
   ui.hud.classList.add('hidden'); ui.act.classList.add('hidden'); ui.win.classList.remove('hidden');
@@ -491,10 +602,11 @@ function scareTransform(t) {
   if (REDUCED) { x = y = r = 0; }
   return `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) scale(${s.toFixed(3)}) rotate(${r.toFixed(2)}deg)`;
 }
-function applyFX(fade, scareK, scareT) {
+function applyFX(fade, scare, scareT) {
   ui.fade.style.opacity = fade.toFixed(3);
-  if (scareK) {
-    if (ui.scare.dataset.k !== String(scareK)) { ui.scareImg.src = chasers[scareK].url; ui.scare.dataset.k = String(scareK); }
+  const c = scare ? chasers[scare - 1] : null;
+  if (c) {
+    if (ui.scare.dataset.k !== String(scare)) { ui.scareImg.src = c.url; ui.scare.dataset.k = String(scare); }
     ui.scare.classList.remove('hidden'); ui.scareImg.style.transform = scareTransform(scareT);
   } else if (!ui.scare.classList.contains('hidden')) { ui.scare.classList.add('hidden'); ui.scare.dataset.k = ''; }
 }
@@ -502,16 +614,16 @@ function applyFX(fade, scareK, scareT) {
 // ---------- guests chase you; doors stop them ----------
 function placeChasers(t) {
   for (const c of chasers) {
-    if (!c) continue;
-    const bobY = Math.sin(t * (c.active ? 9 : 2) + c.k) * (c.active ? 0.07 : 0.04);
+    const bobY = Math.sin(t * (c.active ? 9 : 2) + c.k + c.j * 1.7) * (c.active ? 0.07 : 0.04);
     c.mesh.scale.set(G.size * c.aspect, G.size, 1);
     c.mesh.position.set(c.pos.x, G.size / 2 + 0.1 + bobY, c.pos.z);
     c.mesh.rotation.y = Math.atan2(camera.position.x - c.pos.x, camera.position.z - c.pos.z);
   }
 }
 function updateChasers(dt) {
+  if (!G.playing || G.busy) return;
   for (const c of chasers) {
-    if (!c || !c.active || !G.playing || G.busy) continue;
+    if (!c.active) continue;
     if (c.wait > 0) { c.wait -= dt; continue; }
     let tx = pos.x, tz = pos.z; c.nav = false;
     if (c.room !== playerRoom) {
@@ -525,12 +637,20 @@ function updateChasers(dt) {
         else { tx = side.x; tz = side.z; c.blocked += dt; if (c.blocked > 1.6) deactivate(c); }
       }
     }
-    const dx = tx - c.pos.x, dz = tz - c.pos.z, dist = Math.hypot(dx, dz), sp = (2.45 + c.k * 0.08) * G.speed * dt;
+    const dx = tx - c.pos.x, dz = tz - c.pos.z, dist = Math.hypot(dx, dz), sp = (2.45 + c.k * 0.08) * (1 - c.j * 0.05) * G.speed * dt;
     if (dist > 0.01) { const m = Math.min(sp, dist); c.pos.x += dx / dist * m; c.pos.z += dz / dist * m; }
     c.room = roomAt(c.pos.x, c.pos.z, c.room);
     if (!c.nav) { const r = rooms[c.room], l = toLocal(r, c.pos.x, c.pos.z), W = r.w / 2 - 0.4; const P = toWorld(r, Math.max(-W, Math.min(W, l.x)), Math.max(-r.d + 0.4, Math.min(-0.4, l.z))); c.pos.x = P.x; c.pos.z = P.z; }
-    if (Math.hypot(pos.x - c.pos.x, pos.z - c.pos.z) < 0.85) caught(c);
   }
+  for (let a = 0; a < chasers.length; a++) {   // guests keep a little apart instead of melting into one
+    const A = chasers[a]; if (!A.active || A.nav) continue;
+    for (let b = a + 1; b < chasers.length; b++) {
+      const B = chasers[b]; if (!B.active || B.nav || B.room !== A.room) continue;
+      const dx = B.pos.x - A.pos.x, dz = B.pos.z - A.pos.z, d = Math.hypot(dx, dz);
+      if (d < 0.9 && d > 1e-4) { const p = (0.9 - d) / 2 / d; A.pos.x -= dx * p; A.pos.z -= dz * p; B.pos.x += dx * p; B.pos.z += dz * p; }
+    }
+  }
+  for (const c of chasers) if (c.active && c.wait <= 0 && Math.hypot(pos.x - c.pos.x, pos.z - c.pos.z) < 0.85) { caught(c); break; }
 }
 function setDoorT(d, t) { d.t = t; d.pivot.rotation.y = DOOR_OPEN * t * t * (3 - 2 * t); }
 function updateDoors(dt) { for (const d of doors) if (d && d.t !== d.target) setDoorT(d, d.target > d.t ? Math.min(1, d.t + dt * 2.6) : Math.max(0, d.t - dt * 2.6)); }
@@ -567,8 +687,8 @@ cv.addEventListener('pointerdown', e => {
 });
 cv.addEventListener('pointermove', e => {
   if (joy && e.pointerId === joy.id) {
-    let dx = e.clientX - joy.ox, dy = e.clientY - joy.oy; const m = Math.hypot(dx, dy), R = 56; if (m > R) { dx *= R / m; dy *= R / m; }
-    joy.dx = dx / R; joy.dy = dy / R; ui.knob.style.transform = `translate(${dx}px,${dy}px)`; return;
+    let dx = e.clientX - joy.ox, dy = e.clientY - joy.oy; const m = Math.hypot(dx, dy), R0 = 56; if (m > R0) { dx *= R0 / m; dy *= R0 / m; }
+    joy.dx = dx / R0; joy.dy = dy / R0; ui.knob.style.transform = `translate(${dx}px,${dy}px)`; return;
   }
   const p = looks.get(e.pointerId); if (!p) return; const k = e.pointerType === 'mouse' ? 0.0045 : 0.0065;
   yaw -= (e.clientX - p.x) * k; pitch = Math.max(-0.45, Math.min(0.45, pitch - (e.clientY - p.y) * k * 0.45)); p.x = e.clientX; p.y = e.clientY;
@@ -612,14 +732,17 @@ function updatePlayer(dt) {
 const recNow = () => (performance.now() - REC.t0) / 1000;
 function ev(type, a = 0) { if (REC && REC.on) REC.events.push([+recNow().toFixed(3), type, a]); }
 const r3 = v => Math.round(v * 1000) / 1000;
-function snapFrame(t) {
-  const f = [t, pos.x, pos.z, yaw, pitch, bob, playerRoom, FX.fade, FX.scareK, FX.scareK ? (performance.now() - FX.scareStart) / 1000 : 0];
+function snapFrame(t) {   // [t, x, z, yaw, pitch, bob, room, fade, scare, scareT, door 1..11, then x, z, active for every guest]
+  const f = [t, pos.x, pos.z, yaw, pitch, bob, playerRoom, FX.fade, FX.scare, FX.scare ? (performance.now() - FX.scareStart) / 1000 : 0];
   for (let k = 1; k <= 11; k++) f.push(doors[k].t);
-  for (let k = 1; k <= N; k++) { const c = chasers[k]; f.push(c.pos.x, c.pos.z, c.active ? 1 : 0); }
+  for (const c of chasers) f.push(c.pos.x, c.pos.z, c.active ? 1 : 0);
   return f.map(r3);
 }
 function snapshotSettings() {
-  return { size: G.size, names: names.slice(), rooms: R.map((x, k) => k === 0 ? null : { wall: x.wall, wallOff: x.wallOff, guest: x.guest, snd: x.snd, trim: chasers[k].trim.map(r3) }) };
+  return { size: G.size, names: names.slice(),
+    music: G.music && G.musicBuf && musicSrc ? { ref: G.music, vol: G.musicVol, offset: r3(musicOffset()) } : null,
+    rooms: R.map((x, k) => k === 0 ? null : { wall: x.wall, left: x.left, right: x.right, back: x.back, wallOff: x.wallOff, count: x.count,
+      guests: x.guests.slice(0, x.count).map((g, j) => ({ img: g.img, snd: g.snd ? Object.assign({}, g.snd, { trim: ((chaserOf(k, j) || {}).trim || g.snd.trim || [0, 0]).map(r3) }) : null })) }) };
 }
 async function startRecording() {
   if (REC && REC.on) return;
@@ -629,14 +752,14 @@ async function startRecording() {
   for (const n of ['3', '2', '1']) { ui.count.textContent = n; await wait(800); }
   ui.count.classList.add('hidden');
   REC = { on: true, t0: performance.now(), lastT: -1, frames: [], events: [], startRoom: playerRoom, settings: snapshotSettings() };
-  for (const c of chasers) if (c && c.sounding) ev('von', c.k);
+  for (const c of chasers) if (c.sounding) ev('von', c.idx);
   ui.rec.textContent = '■ أوقف'; ui.recTag.classList.remove('hidden'); G.playing = true;
 }
 function stopRecording() {
   if (!REC || !REC.on) return; REC.on = false;
   const dur = r3(recNow());
   const d = new Date(), id = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}${String(d.getSeconds()).padStart(2, '0')}-${Math.random().toString(36).slice(2, 6)}`;
-  const take = { v: 1, id, created: Date.now(), dur, fps: 30, startRoom: REC.startRoom, settings: REC.settings, frames: REC.frames, events: REC.events };
+  const take = { v: 2, id, created: Date.now(), dur, fps: 30, startRoom: REC.startRoom, settings: REC.settings, frames: REC.frames, events: REC.events };
   ui.rec.textContent = '● سجّل'; ui.recTag.classList.add('hidden');
   if (dur < 1) { toast('اللقطة قصيرة جدًا، لم تُحفظ.', 2500); return; }
   idb.put('take:' + id, take); cfg.takes.unshift({ id, dur, created: take.created, status: 'saved' }); saveCfg(); renderTakes();
@@ -651,123 +774,166 @@ $('#tkLater').addEventListener('click', closeTakeSheet);
 $('#tkDel').addEventListener('click', () => { deleteTake(currentTake); closeTakeSheet(); });
 $('#tkSend').addEventListener('click', async () => { const ok = await sendTake(currentTake, $('#tkStatus')); if (ok) setTimeout(closeTakeSheet, 1600); });
 
-// ---------- storage ----------
+// ---------- storage on this device ----------
 const idb = (() => {
   let dbp = null;
   const open = () => dbp || (dbp = new Promise((res, rej) => { const r = indexedDB.open('algeria-rooms', 1); r.onupgradeneeded = () => r.result.createObjectStore('f'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }));
   const tx = (mode, fn) => open().then(db => new Promise((res, rej) => { const t = db.transaction('f', mode), q = fn(t.objectStore('f')); t.oncomplete = () => res(q && q.result); t.onerror = () => rej(t.error); }));
   return { put: (k, v) => tx('readwrite', st => st.put(v, k)).catch(() => {}), get: k => tx('readonly', st => st.get(k)).catch(() => null), del: k => tx('readwrite', st => st.delete(k)).catch(() => {}) };
 })();
-const R = Array.from({ length: N + 1 }, () => ({ wall: null, wallOff: 0.5, guest: null, snd: null }));   // per city: media refs {h, ext, name}
 const cfg = { takes: [] };
-const saveCfg = () => { if (RENDER) return; idb.put('cfg', { names: names.slice(), R, size: G.size, pace: G.speed, autoTrim: G.autoTrim, joyRight: ctl.joyRight, takes: cfg.takes }); };
+const saveCfg = () => { if (RENDER) return; idb.put('cfg', { names: names.slice(), R, size: G.size, pace: G.speed, autoTrim: G.autoTrim, joyRight: ctl.joyRight, takes: cfg.takes, music: G.music, musicVol: G.musicVol }); };
 const EXT = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif', 'audio/mpeg': 'mp3', 'audio/mp3': 'mp3', 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/ogg': 'ogg', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/aac': 'aac', 'audio/webm': 'webm' };
-const extOf = (blob, name = '') => EXT[blob.type] || (name.split('.').pop() || 'bin').toLowerCase().slice(0, 5);
+const extOf = (blob, name = '') => EXT[blob.type] || (name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5) || 'bin';
 async function hashBlob(blob) { const d = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()); return [...new Uint8Array(d)].slice(0, 12).map(b => b.toString(16).padStart(2, '0')).join(''); }
 async function storeMedia(blob, name) { const h = await hashBlob(blob), ref = { h, ext: extOf(blob, name), name: name || '' }; await idb.put('m:' + h, blob); return ref; }
-async function imageCanvas(src, max) {   // src: a Blob, or the address of a built-in picture
-  const url = typeof src === 'string' ? src : URL.createObjectURL(src), img = new Image(); img.src = url; await img.decode();
-  const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
-  c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k)); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-  return { c, url };
-}
-async function applyWall(k, src) { const { c, url } = await imageCanvas(src, 2048); const r = rooms[k]; r.custom = true; r.wallUrl = url; setMural(r, c); }
-async function clearWall(k) {   // back to the city's built-in picture, or to the name card
-  const r = rooms[k]; r.custom = false; r.wallUrl = ''; setMural(r, muralPlaceholder(r));
-  if (DEFAULT_WALLS[k]) await applyWall(k, DEFAULT_WALLS[k]).catch(() => {});
-}
-async function applyGuest(k, blob) { const { c, url } = await imageCanvas(blob, 1024); const ch = chasers[k]; setGuestTex(ch, c); ch.url = url; ch.custom = true; }
 function detectTrim(buf) {
   let a = buf.length, b = 0; const th = 0.012;
   for (let ch = 0; ch < buf.numberOfChannels; ch++) { const d = buf.getChannelData(ch); let i = 0, j = d.length - 1; while (i < j && Math.abs(d[i]) < th) i++; while (j > i && Math.abs(d[j]) < th) j--; a = Math.min(a, i); b = Math.max(b, j); }
   if (b <= a) return [0, buf.duration];
   return [Math.max(0, a / buf.sampleRate - 0.004), Math.min(buf.duration, b / buf.sampleRate + 0.01)];
 }
-async function decodeGuestSound(c, p) {      // p = { blob, trim? }
-  try { const buf = await actx.decodeAudioData(await p.blob.arrayBuffer()); c.buf = buf; c.trim = p.trim && p.trim[1] <= buf.duration + 0.01 ? p.trim.slice() : G.autoTrim ? detectTrim(buf) : [0, buf.duration]; if (c.active) playChaser(c); rowUI(c.k); return true; }
-  catch (e) { toast(`تعذّر قراءة صوت ${names[c.k]}. جرّب ملف mp3 آخر.`, 3500); return false; }
-}
 
 // ---------- the settings sheet ----------
 const P = { panel: $('#panel'), list: $('#roomsList'), size: $('#gSize'), oSize: $('#oSize'), speed: $('#gSpeed'), oSpeed: $('#oSpeed'), trim: $('#gTrim') };
+const SIDE_AR = { left: 'يسار الغرفة', right: 'يمين الغرفة', back: 'خلفك (حائط الدخول)' };
 P.list.innerHTML = Array.from({ length: N }, (_, i) => i + 1).map(n => `
   <details class="rm" data-n="${n}">
     <summary><img class="thw" alt=""><img class="thg" alt=""><b class="nm"></b><span>تعديل</span></summary>
     <div class="rb">
       <h5>اسم المدينة</h5>
       <div class="row"><input class="txt" data-k="name" maxlength="24" aria-label="اسم المدينة ${n}"></div>
-      <h5>صورة الحائط الكبير</h5>
-      <div class="row"><label class="btn pri file">اختر صورة الحائط<input type="file" accept="image/*" data-k="wall"></label><button class="btn" data-a="delwall">إزالة</button></div>
-      <div class="row"><span>الجزء الظاهر (أسفل ← أعلى):</span><input type="range" class="wo" min="0" max="1" step="0.05" value="0.5" aria-label="موضع صورة الحائط"></div>
-      <h5>الضيف</h5>
-      <div class="row"><label class="btn file">صورة الضيف<input type="file" accept="image/*" data-k="img"></label><button class="btn" data-a="delimg">إزالة</button></div>
-      <h5>صوت الضيف</h5>
-      <div class="row"><label class="btn file">اختر الصوت<input type="file" accept="audio/*,.mp3" data-k="snd"></label><span class="note sn"></span></div>
-      <div class="row"><span>البداية</span><input type="range" class="ts" min="0" max="1" step="0.05" value="0" disabled aria-label="بداية المقطع"><output class="os">0.0 ث</output></div>
-      <div class="row"><span>النهاية</span><input type="range" class="te" min="0" max="1" step="0.05" value="1" disabled aria-label="نهاية المقطع"><output class="oe">0.0 ث</output></div>
-      <div class="row"><button class="btn" data-a="play">استمع</button><button class="btn" data-a="stop">أوقف</button><button class="btn" data-a="delsnd">إزالة الصوت</button></div>
+      <h5>صورة المدينة (تغطي الجدران الأربعة)</h5>
+      <div class="row"><label class="btn pri file">اختر الصورة<input type="file" accept="image/*" data-k="wall"></label><button class="btn" data-a="delwall">إزالة</button></div>
+      <div class="row"><span>الجزء الظاهر (أسفل ← أعلى):</span><input type="range" class="wo" min="0" max="1" step="0.05" value="0.5" aria-label="موضع الصورة"></div>
+      <details class="more"><summary>صور مختلفة للجدران الأخرى (اختياري)</summary>
+        ${['left', 'right', 'back'].map(side => `<div class="row"><span style="min-width:9em">${SIDE_AR[side]}</span><label class="btn file">اختر<input type="file" accept="image/*" data-k="${side}"></label><button class="btn" data-a="del-${side}">إزالة</button><span class="note" data-st="${side}"></span></div>`).join('')}
+      </details>
+      <h5>عدد الضيوف</h5>
+      <div class="row cnt">${[1, 2, 3, 4, 5].map(v => `<button class="btn seg" data-a="count" data-v="${v}" aria-pressed="false">${v}</button>`).join('')}</div>
+      <div class="gl"></div>
     </div>
   </details>`).join('');
 const row = n => P.list.querySelector(`.rm[data-n="${n}"]`);
 const fmt = s => s.toFixed(1) + ' ث';
-function rowUI(n) {
-  const c = chasers[n], el = row(n), ts = el.querySelector('.ts'), te = el.querySelector('.te');
-  el.querySelector('.nm').textContent = `${n}. ${names[n]}`;
-  const ni = el.querySelector('[data-k="name"]'); if (document.activeElement !== ni) ni.value = names[n];
-  const tw = el.querySelector('.thw'); if (rooms[n].custom) tw.src = rooms[n].wallUrl; else tw.removeAttribute('src');
-  el.querySelector('.thg').src = c.url; el.querySelector('.wo').value = R[n].wallOff;
-  el.querySelector('.sn').textContent = c.buf ? (R[n].snd && R[n].snd.name) || 'صوت' : c.pending ? 'يُحمَّل عند أول ضغطة' : 'صوت افتراضي (نبض قلب)';
-  const dur = c.buf ? c.buf.duration : 1;
-  for (const s of [ts, te]) { s.max = dur.toFixed(2); s.disabled = !c.buf; }
-  ts.value = c.trim[0]; te.value = c.buf ? c.trim[1] : 1;
-  el.querySelector('.os').textContent = fmt(c.buf ? c.trim[0] : 0); el.querySelector('.oe').textContent = fmt(c.buf ? c.trim[1] : 0);
+function guestBlock(j) {
+  return `<div class="gb" data-j="${j}">
+    <h5>الضيف ${j + 1}</h5>
+    <div class="row"><img class="thg" alt=""><label class="btn file">صورة الضيف<input type="file" accept="image/*" data-k="img"></label><button class="btn" data-a="delimg">إزالة</button></div>
+    <div class="row"><label class="btn file">الصوت<input type="file" accept="audio/*,.mp3" data-k="snd"></label><span class="note sn"></span></div>
+    <div class="row"><span>البداية</span><input type="range" class="ts" min="0" max="1" step="0.05" value="0" disabled aria-label="بداية مقطع الضيف ${j + 1}"><output class="os">0.0 ث</output></div>
+    <div class="row"><span>النهاية</span><input type="range" class="te" min="0" max="1" step="0.05" value="1" disabled aria-label="نهاية مقطع الضيف ${j + 1}"><output class="oe">0.0 ث</output></div>
+    <div class="row"><button class="btn" data-a="play">استمع</button><button class="btn" data-a="stop">أوقف</button><button class="btn" data-a="delsnd">إزالة الصوت</button></div>
+  </div>`;
 }
-async function setWallFile(n, f) { try { R[n].wall = await storeMedia(f, f.name); await applyWall(n, f); saveCfg(); rowUI(n); } catch (e) { toast(`تعذّر فتح صورة حائط ${names[n]}.`, 3000); } }
-async function setGuestFile(n, f) { try { R[n].guest = await storeMedia(f, f.name); await applyGuest(n, f); saveCfg(); rowUI(n); } catch (e) { toast(`تعذّر فتح صورة ضيف ${names[n]}.`, 3000); } }
-async function setSoundFile(n, f) {
+function rowUI(n) {
+  const el = row(n), x = R[n], gl = el.querySelector('.gl');
+  el.querySelector('.nm').textContent = `${n}. ${names[n]}` + (x.count > 1 ? ` · ${x.count} ضيوف` : '');
+  const ni = el.querySelector('[data-k="name"]'); if (document.activeElement !== ni) ni.value = names[n];
+  const tw = el.querySelector('.thw'); if (rooms[n].wallUrl) tw.src = rooms[n].wallUrl; else tw.removeAttribute('src');
+  const c0 = chaserOf(n, 0); el.querySelector('summary .thg').src = c0 ? c0.url : '';
+  el.querySelector('.wo').value = x.wallOff;
+  for (const side of ['left', 'right', 'back']) el.querySelector(`[data-st="${side}"]`).textContent = x[side] ? (x[side].name || 'صورة خاصة') : 'نفس صورة المدينة';
+  el.querySelectorAll('[data-a="count"]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.v === x.count)));
+  if (gl.children.length !== x.count) gl.innerHTML = Array.from({ length: x.count }, (_, j) => guestBlock(j)).join('');
+  for (let j = 0; j < x.count; j++) {
+    const c = chaserOf(n, j), gb = gl.children[j], g = x.guests[j] || {}; if (!c) continue;
+    const ts = gb.querySelector('.ts'), te = gb.querySelector('.te');
+    gb.querySelector('.thg').src = c.url;
+    gb.querySelector('.sn').textContent = c.buf ? (g.snd && g.snd.name) || 'صوت' : g.snd ? 'يُحمَّل عند أول ضغطة' : 'صوت افتراضي (نبض قلب)';
+    const dur = c.buf ? c.buf.duration : 1;
+    for (const s of [ts, te]) { s.max = dur.toFixed(2); s.disabled = !c.buf; }
+    ts.value = c.trim[0]; te.value = c.buf ? c.trim[1] : 1;
+    gb.querySelector('.os').textContent = fmt(c.buf ? c.trim[0] : 0); gb.querySelector('.oe').textContent = fmt(c.buf ? c.trim[1] : 0);
+  }
+}
+const allRows = () => { for (let n = 1; n <= N; n++) rowUI(n); };
+async function setWallFile(n, f, side = 'wall') {
+  try { const ref = await storeMedia(f, f.name); await picOf(ref, null, 2048, f); R[n][side] = ref; await loadWalls(n); saveCfg(); rowUI(n); }
+  catch (e) { toast(`تعذّر فتح صورة ${names[n]}.`, 3000); }
+}
+async function setGuestFile(n, j, f) {
+  try { const ref = await storeMedia(f, f.name); await picOf(ref, null, 1024, f); R[n].guests[j].img = ref; await loadChaserLook(chaserOf(n, j)); saveCfg(); rowUI(n); }
+  catch (e) { toast(`تعذّر فتح صورة الضيف.`, 3000); }
+}
+async function setSoundFile(n, j, f) {
   initAudio(); if (!actx) { toast('الصوت غير مدعوم في هذا المتصفح.', 3000); return; }
-  const ref = await storeMedia(f, f.name); const ok = await decodeGuestSound(chasers[n], { blob: f });
-  if (ok) { R[n].snd = ref; R[n].snd.trim = chasers[n].trim.slice(); saveCfg(); rowUI(n); }
+  const ref = await storeMedia(f, f.name), g = R[n].guests[j], old = g.snd; g.snd = ref;
+  const ok = await loadChaserSound(chaserOf(n, j), f);
+  if (!ok) g.snd = old; saveCfg(); rowUI(n);
 }
 function stopPreview() { if (preview) { try { preview.stop(); } catch (e) {} preview = null; } }
 function playPreview(c) {
-  initAudio(); stopPreview(); if (!actx) return; const buf = c.buf || defaultBuf; if (!buf) return; const [s, e] = c.buf ? c.trim : [0, buf.duration];
-  preview = actx.createBufferSource(); preview.buffer = buf; preview.loop = true; preview.loopStart = s; preview.loopEnd = e; preview.connect(master); preview.start(0, s);
+  initAudio(); stopPreview(); if (!actx || !c) return; const buf = c.buf || defaultBuf; if (!buf) return; const [s, e] = c.buf ? c.trim : [0, buf.duration];
+  preview = actx.createBufferSource(); preview.buffer = buf; preview.loop = true; preview.loopStart = s; preview.loopEnd = e; preview.playbackRate.value = voiceRate(c); preview.connect(master); preview.start(0, s);
+}
+async function setCount(n, v) {
+  const x = R[n]; x.count = v; while (x.guests.length < v) x.guests.push({ img: null, snd: null });
+  stopPreview(); rebuildChasers(); allRows(); saveCfg();
+  await loadAllChasers(); allRows();
 }
 const byName = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true });
+const where = t => { const n = +t.closest('.rm').dataset.n, gb = t.closest('.gb'); return [n, gb ? +gb.dataset.j : 0]; };
 P.list.addEventListener('change', e => {
-  const inp = e.target, n = +inp.closest('.rm').dataset.n;
-  if (inp.type === 'file') { const f = inp.files[0]; inp.value = ''; if (!f) return; ({ wall: setWallFile, img: setGuestFile, snd: setSoundFile })[inp.dataset.k](n, f); }
-  else if (inp.type === 'range') { saveCfg(); if (preview && (inp.classList.contains('ts') || inp.classList.contains('te'))) playPreview(chasers[n]); }
+  const inp = e.target, [n, j] = where(inp);
+  if (inp.type === 'file') {
+    const f = inp.files[0]; inp.value = ''; if (!f) return; const k = inp.dataset.k;
+    if (k === 'img') setGuestFile(n, j, f); else if (k === 'snd') setSoundFile(n, j, f); else setWallFile(n, f, k);
+  } else if (inp.type === 'range') { saveCfg(); if (preview && (inp.classList.contains('ts') || inp.classList.contains('te'))) playPreview(chaserOf(n, j)); }
 });
 P.list.addEventListener('input', e => {
-  const s = e.target, n = +s.closest('.rm').dataset.n, c = chasers[n];
-  if (s.dataset.k === 'name') { names[n] = s.value.trim() || CITY[n - 1]; doors[n].redraw(); if (!rooms[n].custom) setMural(rooms[n], muralPlaceholder(rooms[n])); if (!c.custom) setGuestPlaceholder(c); row(n).querySelector('.nm').textContent = `${n}. ${names[n]}`; if (playerRoom === n) setRoomTag(n); saveCfg(); return; }
+  const s = e.target, [n, j] = where(s);
+  if (s.dataset.k === 'name') {
+    names[n] = s.value.trim() || CITY[n - 1]; doors[n].redraw(); if (!rooms[n].src.front) setMural(rooms[n], muralPlaceholder(rooms[n]));
+    for (const c of chasers) if (c.k === n && !c.custom) setGuestPlaceholder(c);
+    row(n).querySelector('.nm').textContent = `${n}. ${names[n]}`; if (playerRoom === n) setRoomTag(n); saveCfg(); return;
+  }
   if (s.classList.contains('wo')) { R[n].wallOff = rooms[n].wallOff = +s.value; fitMural(rooms[n]); return; }
-  if (s.type !== 'range' || !c.buf) return;
-  const el = row(n), ts = el.querySelector('.ts'), te = el.querySelector('.te'); let a = +ts.value, b = +te.value;
+  const c = chaserOf(n, j); if (s.type !== 'range' || !c || !c.buf) return;
+  const gb = s.closest('.gb'), ts = gb.querySelector('.ts'), te = gb.querySelector('.te'); let a = +ts.value, b = +te.value;
   if (s === ts && a > b - 0.1) a = Math.max(0, b - 0.1); if (s === te && b < a + 0.1) b = Math.min(c.buf.duration, a + 0.1);
-  c.trim = [a, b]; ts.value = a; te.value = b; el.querySelector('.os').textContent = fmt(a); el.querySelector('.oe').textContent = fmt(b);
-  if (R[n].snd) R[n].snd.trim = c.trim.slice();
+  c.trim = [a, b]; ts.value = a; te.value = b; gb.querySelector('.os').textContent = fmt(a); gb.querySelector('.oe').textContent = fmt(b);
+  const g = R[n].guests[j]; if (g.snd) g.snd.trim = c.trim.slice();
 });
 P.list.addEventListener('click', e => {
-  const b = e.target.closest('[data-a]'); if (!b) return; const n = +b.closest('.rm').dataset.n, c = chasers[n];
-  switch (b.dataset.a) {
-    case 'play': playPreview(c); break;
-    case 'stop': stopPreview(); break;
-    case 'delwall': R[n].wall = null; saveCfg(); clearWall(n).then(() => rowUI(n)); break;
-    case 'delimg': R[n].guest = null; setGuestPlaceholder(c); saveCfg(); rowUI(n); break;
-    case 'delsnd': stopPreview(); R[n].snd = null; c.buf = null; c.pending = null; c.trim = [0, 0]; if (c.active) playChaser(c); saveCfg(); rowUI(n); break;
-  }
+  const b = e.target.closest('[data-a]'); if (!b) return; const [n, j] = where(b), c = chaserOf(n, j), a = b.dataset.a;
+  if (a === 'count') { setCount(n, +b.dataset.v); return; }
+  if (a === 'play') playPreview(c);
+  else if (a === 'stop') stopPreview();
+  else if (a === 'delwall' || a.startsWith('del-')) { R[n][a === 'delwall' ? 'wall' : a.slice(4)] = null; saveCfg(); loadWalls(n).then(() => rowUI(n)); }
+  else if (a === 'delimg') { R[n].guests[j].img = null; saveCfg(); loadChaserLook(c).then(() => rowUI(n)); }
+  else if (a === 'delsnd') { stopPreview(); R[n].guests[j].snd = null; loadChaserSound(c); saveCfg(); rowUI(n); }
 });
 async function bulk(input, fn) { const fs = [...input.files].sort(byName).slice(0, N); input.value = ''; for (let i = 0; i < fs.length; i++) await fn(i + 1, fs[i]); if (fs.length) toast(`وُضع ${fs.length} ملفات في المدن بالترتيب.`, 2500); }
-$('#bulkWall').addEventListener('change', e => bulk(e.target, setWallFile));
-$('#bulkImg').addEventListener('change', e => bulk(e.target, setGuestFile));
-$('#bulkSnd').addEventListener('change', e => bulk(e.target, setSoundFile));
+$('#bulkWall').addEventListener('change', e => bulk(e.target, (n, f) => setWallFile(n, f)));
+$('#bulkImg').addEventListener('change', e => bulk(e.target, (n, f) => setGuestFile(n, 0, f)));
+$('#bulkSnd').addEventListener('change', e => bulk(e.target, (n, f) => setSoundFile(n, 0, f)));
 P.size.addEventListener('input', () => { G.size = +P.size.value; P.oSize.textContent = G.size.toFixed(1) + ' م'; });
 P.speed.addEventListener('input', () => { G.speed = +P.speed.value; P.oSpeed.textContent = Math.round(G.speed * 100) + '%'; });
 P.size.addEventListener('change', saveCfg); P.speed.addEventListener('change', saveCfg);
-P.trim.addEventListener('change', () => { G.autoTrim = P.trim.checked; for (const c of chasers) if (c && c.buf) { c.trim = G.autoTrim ? detectTrim(c.buf) : [0, c.buf.duration]; if (R[c.k].snd) R[c.k].snd.trim = c.trim.slice(); rowUI(c.k); } saveCfg(); });
+P.trim.addEventListener('change', () => {
+  G.autoTrim = P.trim.checked;
+  for (const c of chasers) if (c.buf) { c.trim = G.autoTrim ? detectTrim(c.buf) : [0, c.buf.duration]; const g = R[c.k].guests[c.j]; if (g.snd) g.snd.trim = c.trim.slice(); }
+  allRows(); saveCfg();
+});
+// music controls
+function musicUI() {
+  $('#musName').textContent = G.music ? (G.music.name || 'موسيقى') + (G.musicBuf ? '' : ' (تبدأ عند أول ضغطة)') : 'بلا موسيقى';
+  $('#musVol').value = G.musicVol; $('#oMus').textContent = Math.round(G.musicVol * 100) + '%';
+}
+$('#musFile').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return; initAudio();
+  const old = G.music; G.music = await storeMedia(f, f.name);
+  if (await loadMusic(f)) saveCfg(); else G.music = old;
+  musicUI();
+});
+$('#musDel').addEventListener('click', () => { stopMusic(); G.music = null; G.musicBuf = null; saveCfg(); musicUI(); });
+$('#musVol').addEventListener('input', e => {
+  G.musicVol = +e.target.value; $('#oMus').textContent = Math.round(G.musicVol * 100) + '%';
+  if (musicGain) musicGain.gain.setTargetAtTime(musicLevel(), actx.currentTime, 0.05);
+  ev('mvol', G.musicVol);
+});
+$('#musVol').addEventListener('change', saveCfg);
 function setJoySide(right) { ctl.joyRight = right; document.body.classList.toggle('joyRight', right); $('#joyL').setAttribute('aria-pressed', !right); $('#joyR').setAttribute('aria-pressed', right); }
 $('#joyL').addEventListener('click', () => { setJoySide(false); saveCfg(); });
 $('#joyR').addEventListener('click', () => { setJoySide(true); saveCfg(); });
@@ -775,11 +941,11 @@ let panelFrom = 'menu';
 function openPanel(from) {
   if (REC && REC.on) stopRecording();
   panelFrom = from; G.playing = false; joy = null; ui.joy.classList.add('hidden'); looks.clear();
-  ui.menu.classList.add('hidden'); ui.hud.classList.add('hidden'); ui.act.classList.add('hidden'); P.panel.classList.remove('hidden'); P.panel.scrollTop = 0; renderTakes();
+  ui.menu.classList.add('hidden'); ui.hud.classList.add('hidden'); ui.act.classList.add('hidden'); P.panel.classList.remove('hidden'); P.panel.scrollTop = 0; renderTakes(); allRows(); musicUI();
 }
 function closePanel() {
   stopPreview(); P.panel.classList.add('hidden'); initAudio(); saveCfg();
-  if (panelFrom === 'game' && started) { ui.hud.classList.remove('hidden'); G.playing = true; } else ui.menu.classList.remove('hidden');
+  if (panelFrom === 'game' && started) { ui.hud.classList.remove('hidden'); wakeRoom(playerRoom, 1.4); G.playing = true; } else ui.menu.classList.remove('hidden');
 }
 const setVideo = on => { document.body.classList.toggle('video', on); ui.exitVideo.classList.toggle('hidden', !on); };
 $('#panelDone').addEventListener('click', closePanel);
@@ -809,14 +975,18 @@ $('#ghSave').addEventListener('click', async () => {
   try { const r = await ghFetch(''); if (r.ok) { st.className = 'note ok'; st.textContent = 'متصل ✓'; refreshVideos(); } else { st.className = 'note bad'; st.textContent = ghError(r.status); } }
   catch (e) { st.className = 'note bad'; st.textContent = 'لا يوجد اتصال بالإنترنت، أو هذه الصفحة لا تسمح بالاتصال بـ GitHub.'; }
 });
+function takeRefs(S) {
+  const refs = new Map(), addRef = ref => { if (ref && ref.h) refs.set(ref.h, ref); };
+  for (const s of S.rooms) if (s) { [s.wall, s.left, s.right, s.back].forEach(addRef); for (const g of s.guests || []) { addRef(g.img); addRef(g.snd); } }
+  if (S.music) addRef(S.music.ref);
+  return refs;
+}
 async function sendTake(id, statusEl) {
   const say = (t, cls = 'note') => { if (statusEl) { statusEl.className = cls; statusEl.textContent = t; } };
   if (!GH.repo || !GH.token) { say('أدخل اسم المستودع والرمز في «الإعدادات» أولًا.', 'note bad'); return false; }
   const take = await idb.get('take:' + id); if (!take) { say('لم أجد هذه اللقطة.', 'note bad'); return false; }
   try {
-    const refs = new Map();
-    for (const s of take.settings.rooms) if (s) for (const ref of [s.wall, s.guest, s.snd]) if (ref) refs.set(ref.h, ref);
-    let i = 0;
+    const refs = takeRefs(take.settings); let i = 0;
     for (const ref of refs.values()) {
       i++; say(`أرفع الصور والأصوات (${i} من ${refs.size})…`);
       const path = `media/${ref.h}.${ref.ext}`;
@@ -853,7 +1023,8 @@ async function refreshVideos() {
     const list = all.filter(f => f.name.endsWith('.mp4')).sort((a, b) => b.name.localeCompare(a.name));
     let changed = false;
     for (const f of all) if (f.name.endsWith('.failed.txt')) { const t = cfg.takes.find(x => x.id + '.failed.txt' === f.name); if (t && t.status === 'sent') { t.status = 'failed'; changed = true; } }
-    for (const f of list) { const t = cfg.takes.find(x => x.id + '.mp4' === f.name); if (t && t.status !== 'ready') { t.status = 'ready'; changed = true; } } if (changed) { saveCfg(); renderTakes(); }
+    for (const f of list) { const t = cfg.takes.find(x => x.id + '.mp4' === f.name); if (t && t.status !== 'ready') { t.status = 'ready'; changed = true; } }
+    if (changed) { saveCfg(); renderTakes(); }
     if (!list.length) { el.innerHTML = '<p class="note">لا توجد فيديوهات بعد. بعد إرسال لقطة، يجهز فيديوها خلال دقائق.</p>'; return; }
     el.innerHTML = list.map(f => `<div class="li" data-p="${encodeURIComponent(f.path)}"><b></b><small></small><button class="btn pri" data-a="get">شاهد وحمّل</button></div>`).join('');
     list.forEach((f, i) => { const li = el.children[i]; li.querySelector('b').textContent = f.name.replace('.mp4', ''); li.querySelector('small').textContent = (f.size / 1048576).toFixed(1) + ' ميغا'; });
@@ -891,25 +1062,30 @@ function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h
 addEventListener('resize', resize); resize();
 
 // ---------- restore what this device remembers ----------
+function readRoomCfg(x) {   // also reads settings saved by the older version (one guest: guest + snd)
+  const t = newRoomCfg(); if (!x) return t;
+  for (const key of ['wall', 'left', 'right', 'back']) if (x[key]) t[key] = x[key];
+  if (typeof x.wallOff === 'number') t.wallOff = x.wallOff;
+  if (Array.isArray(x.guests)) { t.guests = x.guests.slice(0, MAXG).map(g => ({ img: (g && g.img) || null, snd: (g && g.snd) || null })); t.count = Math.max(1, Math.min(MAXG, +x.count || 1)); }
+  else if (x.guest || x.snd) t.guests = [{ img: x.guest || null, snd: x.snd || null }];
+  while (t.guests.length < t.count) t.guests.push({ img: null, snd: null });
+  return t;
+}
 async function restore() {
   const c = await idb.get('cfg');
   if (c) {
     if (Array.isArray(c.names)) c.names.forEach((v, k) => { if (k >= 1 && k <= N && v) names[k] = v; });
-    if (Array.isArray(c.R)) c.R.forEach((x, k) => { if (x && k >= 1 && k <= N) Object.assign(R[k], x); });
+    if (Array.isArray(c.R)) c.R.forEach((x, k) => { if (k >= 1 && k <= N) R[k] = readRoomCfg(x); });
     G.size = +c.size || 2.2; G.speed = +c.pace || 0.5; G.autoTrim = c.autoTrim !== false; setJoySide(!!c.joyRight); cfg.takes = c.takes || [];
+    G.music = c.music || null; G.musicVol = typeof c.musicVol === 'number' ? c.musicVol : 0.5;
     P.size.value = G.size; P.oSize.textContent = G.size.toFixed(1) + ' م'; P.speed.value = G.speed; P.oSpeed.textContent = Math.round(G.speed * 100) + '%'; P.trim.checked = G.autoTrim;
   }
-  redrawNames(); let any = false;
-  for (let n = 1; n <= N; n++) {
-    rooms[n].wallOff = R[n].wallOff;
-    const wb = R[n].wall ? await idb.get('m:' + R[n].wall.h) : null;
-    if (wb) { await applyWall(n, wb).catch(() => {}); any = true; } else await clearWall(n);
-    if (R[n].guest) { const b = await idb.get('m:' + R[n].guest.h); if (b) { await applyGuest(n, b).catch(() => {}); any = true; } else setGuestPlaceholder(chasers[n]); } else setGuestPlaceholder(chasers[n]);
-    if (R[n].snd) { const b = await idb.get('m:' + R[n].snd.h); if (b) { const p = { blob: b, trim: R[n].snd.trim }; if (actx) await decodeGuestSound(chasers[n], p); else chasers[n].pending = p; } }
-    rowUI(n);
-  }
-  renderTakes();
-  if (any) ui.hint.textContent = 'صورك محفوظة في المدن. يمكنك تغييرها من «المدن والضيوف والتصوير».';
+  redrawNames();
+  for (let n = 1; n <= N; n++) await loadWalls(n);
+  rebuildChasers(); allRows();
+  await loadAllChasers(); allRows(); renderTakes(); musicUI();
+  if (actx && G.music && !G.musicBuf) loadMusic();
+  if (R.some(x => x.wall || x.guests.some(g => g.img))) ui.hint.textContent = 'صورك محفوظة في المدن. يمكنك تغييرها من «المدن والضيوف والتصوير».';
 }
 
 // ---------- the video renderer drives the same scene from a saved take ----------
@@ -922,9 +1098,9 @@ function sampleAt(t) {
 }
 function stateAt(t) {
   const [A, B, a] = sampleAt(t), L = (i) => A[i] + (B[i] - A[i]) * a, jump = Math.hypot(B[1] - A[1], B[2] - A[2]) > 1.5;
-  const s = { px: jump ? A[1] : L(1), pz: jump ? A[2] : L(2), yaw: jump ? A[3] : lerpAngle(A[3], B[3], a), pitch: L(4), bob: L(5), room: A[6], fade: L(7), scareK: A[8], scareT: A[8] ? A[9] + (t - A[0]) : 0, doors: [], ch: [] };
+  const s = { px: jump ? A[1] : L(1), pz: jump ? A[2] : L(2), yaw: jump ? A[3] : lerpAngle(A[3], B[3], a), pitch: L(4), bob: L(5), room: A[6], fade: L(7), scare: A[8], scareT: A[8] ? A[9] + (t - A[0]) : 0, doors: [], ch: [] };
   for (let k = 1; k <= 11; k++) s.doors[k] = L(9 + k);
-  for (let k = 1; k <= N; k++) { const i = 21 + (k - 1) * 3, cj = Math.hypot(B[i] - A[i], B[i + 1] - A[i + 1]) > 1.5; s.ch[k] = { x: cj ? A[i] : L(i), z: cj ? A[i + 1] : L(i + 1), on: A[i + 2] }; }
+  for (let i = 0; i < chasers.length; i++) { const b = 21 + i * 3, cj = Math.hypot(B[b] - A[b], B[b + 1] - A[b + 1]) > 1.5; s.ch[i] = { x: cj ? A[b] : L(b), z: cj ? A[b + 1] : L(b + 1), on: A[b + 2] }; }
   return s;
 }
 async function fetchBlob(path) { const r = await fetch(path); if (!r.ok) throw new Error('missing ' + path); return r.blob(); }
@@ -939,20 +1115,19 @@ function wavB64(buf) {
 }
 if (RENDER) window.__render = {
   async load(take, base = '') {
-    RT = take; const S = take.settings; G.size = S.size || 2.2;
-    S.names.forEach((v, k) => { if (v) names[k] = v; }); redrawNames();
-    const dec = new OfflineAudioContext(2, 44100, 44100);
-    for (let k = 1; k <= N; k++) {
-      const s = S.rooms[k]; if (!s) continue;
-      rooms[k].wallOff = s.wallOff ?? 0.5;
-      if (s.wall) await applyWall(k, await fetchBlob(`${base}media/${s.wall.h}.${s.wall.ext}`)); else await clearWall(k);
-      if (s.guest) await applyGuest(k, await fetchBlob(`${base}media/${s.guest.h}.${s.guest.ext}`)); else setGuestPlaceholder(chasers[k]);
-      if (s.snd) { chasers[k].buf = await dec.decodeAudioData(await (await fetchBlob(`${base}media/${s.snd.h}.${s.snd.ext}`)).arrayBuffer()); chasers[k].trim = s.trim; }
-    }
+    if (take.v !== 2) throw new Error('this take was recorded by an older version of the game');
+    RT = take; mediaBase = base; decodeCtx = new OfflineAudioContext(2, 44100, 44100);
+    const S = take.settings; G.size = S.size || 2.2;
+    S.names.forEach((v, k) => { if (v) names[k] = v; });
+    for (let k = 1; k <= N; k++) R[k] = readRoomCfg(S.rooms[k]);
+    redrawNames(); rebuildChasers();
+    for (let k = 1; k <= N; k++) await loadWalls(k);
+    await loadAllChasers();
+    G.musicBuf = null; if (S.music) { try { G.musicBuf = await decodeRef(S.music.ref); } catch (e) {} }
     try { await document.fonts.ready; redrawNames(); } catch (e) {}
     await doorReady;
     ui.title.textContent = take.startRoom >= 1 && take.startRoom <= N ? names[take.startRoom] : 'غرف الجزائر';
-    return { dur: take.dur };
+    return { dur: take.dur, guests: chasers.length };
   },
   async frame(t) {
     const s = stateAt(t);
@@ -960,29 +1135,36 @@ if (RENDER) window.__render = {
     if (s.room !== playerRoom) { playerRoom = s.room; updateLights(s.room); }
     for (const b of bulbs) b.intensity = b.base;
     for (let k = 1; k <= 11; k++) setDoorT(doors[k], s.doors[k]);
-    for (let k = 1; k <= N; k++) { const c = chasers[k]; c.pos.x = s.ch[k].x; c.pos.z = s.ch[k].z; c.active = !!s.ch[k].on; }
+    chasers.forEach((c, i) => { c.pos.x = s.ch[i].x; c.pos.z = s.ch[i].z; c.active = !!s.ch[i].on; });
     camera.position.set(pos.x, pos.y + bob, pos.z); camera.rotation.set(pitch, yaw, 0);
-    placeChasers(t); applyFX(s.fade, s.scareK, s.scareT);
-    if (s.scareK && !ui.scareImg.complete) await ui.scareImg.decode().catch(() => {});
+    placeChasers(t); applyFX(s.fade, s.scare, s.scareT);
+    if (s.scare && !ui.scareImg.complete) await ui.scareImg.decode().catch(() => {});
     ui.title.style.opacity = t < 0.3 ? t / 0.3 : t < 1.7 ? 1 : Math.max(0, 1 - (t - 1.7) / 0.4);
     renderer.render(scene, camera);
   },
   async audio() {
     const sr = 44100, dur = RT.dur + 0.8, ctx = new OfflineAudioContext(2, Math.ceil(sr * dur), sr), out = ctx.createGain(); out.gain.value = 0.9; out.connect(ctx.destination);
-    ambience(ctx, out); const beat = heartbeat(ctx);
+    ambience(ctx, out); const beat = heartbeat(ctx), mus = RT.settings.music;
+    let mg = null;
+    if (mus && G.musicBuf) {
+      const src = ctx.createBufferSource(); src.buffer = G.musicBuf; src.loop = true; mg = ctx.createGain(); mg.gain.setValueAtTime(mus.vol * MUSIC_GAIN, 0);
+      src.connect(mg).connect(out); src.start(0, (mus.offset || 0) % G.musicBuf.duration);
+    }
     const on = {};
     for (const [t, type, a] of RT.events) {
       if (SFX[type]) SFX[type](ctx, out, t, a);
       else if (type === 'von') { (on[a] = on[a] || []).push([t, null]); }
       else if (type === 'voff') { const seg = (on[a] || []).find(x => x[1] === null); if (seg) seg[1] = t; }
+      else if (type === 'mvol' && mg) mg.gain.setTargetAtTime(a * MUSIC_GAIN, t, 0.05);
     }
-    for (const k in on) for (const [t0, t1raw] of on[k]) {
-      const c = chasers[k], buf = c.buf || beat, [s, e] = c.buf ? c.trim : [0, buf.duration], t1 = t1raw ?? dur;
-      const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true; src.loopStart = s; src.loopEnd = e > s + 0.05 ? e : buf.duration;
+    for (const i in on) for (const [t0, t1raw] of on[i]) {
+      const c = chasers[i]; if (!c) continue;
+      const buf = c.buf || beat, [s, e] = c.buf ? c.trim : [0, buf.duration], t1 = t1raw ?? dur;
+      const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true; src.loopStart = s; src.loopEnd = e > s + 0.05 ? e : buf.duration; src.playbackRate.value = voiceRate(c);
       const g = ctx.createGain(), p = ctx.createStereoPanner(); src.connect(g).connect(p).connect(out);
       g.gain.setValueAtTime(0, t0);
       for (let t = t0; t < Math.min(dur, t1 + 0.9); t += 1 / 30) {
-        const st = stateAt(t), dx = st.ch[k].x - st.px, dz = st.ch[k].z - st.pz, d = Math.max(0.3, Math.hypot(dx, dz));
+        const st = stateAt(t), dx = st.ch[i].x - st.px, dz = st.ch[i].z - st.pz, d = Math.max(0.3, Math.hypot(dx, dz));
         const vol = 1.15 * 2.5 / (2.5 + 1.2 * Math.max(0, d - 2.5)) * (t > t1 ? Math.exp(-(t - t1) / 0.18) : 1);
         const pan = Math.max(-1, Math.min(1, (dx / d) * Math.cos(st.yaw) - (dz / d) * Math.sin(st.yaw))) * 0.8;
         g.gain.setValueAtTime(vol, t); p.pan.setValueAtTime(pan, t);
@@ -994,7 +1176,7 @@ if (RENDER) window.__render = {
 };
 
 // ---------- the frame loop ----------
-updateLights(0);
+rebuildChasers(); updateLights(0);
 const clock = new THREE.Clock();
 if (!RENDER) renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
@@ -1005,18 +1187,18 @@ if (!RENDER) renderer.setAnimationLoop(() => {
   camera.position.set(pos.x, pos.y + bob, pos.z); camera.rotation.set(pitch, yaw, 0);
   updateChasers(dt); placeChasers(t);
   FX.fade += (FX.fadeTarget - FX.fade) * Math.min(1, dt * 9);
-  applyFX(FX.fade, FX.scareK, FX.scareK ? (performance.now() - FX.scareStart) / 1000 : 0);
-  if (REC && REC.on) { const rt = recNow(); if (rt - REC.lastT >= 1 / 30 - 0.002) { REC.frames.push(snapFrame(r3(rt))); REC.lastT = rt; } ui.recTag.textContent = '● ' + fmtDur(rt); if (rt > 90) stopRecording(); }
+  applyFX(FX.fade, FX.scare, FX.scare ? (performance.now() - FX.scareStart) / 1000 : 0);
+  if (REC && REC.on) { const rt = recNow(); if (rt - REC.lastT >= 1 / 30 - 0.002) { REC.frames.push(snapFrame(r3(rt))); REC.lastT = rt; } ui.recTag.textContent = '● ' + fmtDur(rt); if (rt > MAX_REC) stopRecording(); }
   ui.joyRest.classList.toggle('hidden', !(G.playing && !G.busy && !joy));
   const nd = G.playing && !G.busy ? nearestDoor() : null;
   if (nd !== actDoor) { actDoor = nd; ui.act.classList.toggle('hidden', !nd); }
   if (nd) { const lb = nd.target ? 'أغلق' : 'افتح'; if (ui.act.textContent !== lb) ui.act.textContent = lb; }
   for (const b of bulbs) b.intensity = b.base * (0.95 + Math.random() * 0.08);
-  if (Math.random() < 0.004) { const r = rooms[playerRoom]; r.bulb.visible = false; setTimeout(() => { r.bulb.visible = true; }, 90); }
+  if (Math.random() < 0.004) { const bs = rooms[playerRoom].bulbs, b = bs[Math.floor(Math.random() * bs.length)]; b.visible = false; setTimeout(() => { b.visible = true; }, 90); }
   renderer.render(scene, camera);
 });
 
-window.__game = { G, pos, rooms, doors, chasers, R, names, toLocal, toWorld, roomAt, respawn, toggleDoor, startRecording, stopRecording, getTake: id => idb.get('take:' + id), cfg, sendTake, GH,
+window.__game = { G, pos, rooms, doors, chasers, R, names, toLocal, toWorld, roomAt, respawn, toggleDoor, startRecording, stopRecording, getTake: id => idb.get('take:' + id), cfg, sendTake, GH, setCount,
   teleport: (x, z) => { pos.set(x, 1.6, z); const k = roomAt(x, z, null); if (k !== playerRoom) { playerRoom = k; onEnterRoom(k); } }, setView: (y, p) => { yaw = y; pitch = p; },
   get playerRoom() { return playerRoom; }, get actDoor() { return actDoor && actDoor.k; }, get rec() { return REC; } };
 if (!RENDER) restore();
