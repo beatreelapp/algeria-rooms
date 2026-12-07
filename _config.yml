@@ -1,0 +1,9 @@
+# The game page on GitHub Pages only needs the game itself.
+# Videos, sent pictures and sounds, and takes stay in the repo but are left out of the page,
+# so the page stays small (GitHub Pages allows 1 GB).
+exclude:
+  - videos
+  - media
+  - takes
+  - render
+  - README.md

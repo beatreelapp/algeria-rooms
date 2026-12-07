@@ -1,6 +1,8 @@
 name: Make videos
 
 # Runs when the game sends a new take (takes/<id>.json), or by hand from the Actions tab.
+# Each take is cut into parts of about 8 seconds that are rendered at the same time on separate machines,
+# then the parts are joined, the sound is added, and the video is saved in videos/.
 on:
   push:
     paths: ['takes/**.json']
@@ -14,11 +16,41 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  render:
+  plan:
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      count: ${{ steps.plan.outputs.count }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          filter: blob:none
+          sparse-checkout: |
+            render
+            takes
+      - id: plan
+        run: node render/render.mjs plan
+
+  part:
+    needs: plan
+    if: needs.plan.outputs.count != '0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          filter: blob:none
+          sparse-checkout: |
+            render
+            takes
+            media
+            walls
+            guests
 
       # Only if the game page lives in another repo: set the repository variable GAME_REPO (owner/name)
       - name: Get the game page from GAME_REPO
@@ -28,26 +60,87 @@ jobs:
           repository: ${{ vars.GAME_REPO }}
           path: _game
 
-      - uses: actions/setup-node@v5
+      - name: Keep ffmpeg between runs
+        uses: actions/cache@v4
         with:
-          node-version: 22
-
-      - name: Install the browser and ffmpeg
+          path: ~/ffmpeg
+          key: ffmpeg-static-v1
+      - name: Get ffmpeg
         run: |
-          npm i --no-save --no-package-lock playwright
-          npx playwright install --with-deps chromium
-          command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+          if command -v ffmpeg >/dev/null; then exit 0; fi
+          if [ ! -x ~/ffmpeg/ffmpeg ]; then
+            mkdir -p ~/ffmpeg
+            curl -fsSL --retry 2 https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz | tar -xJ -C ~/ffmpeg --strip-components=1 || rm -rf ~/ffmpeg
+          fi
+          if [ -x ~/ffmpeg/ffmpeg ]; then echo "$HOME/ffmpeg" >> "$GITHUB_PATH"; else sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg; fi
 
-      - name: Render the new takes
+      # GitHub's machines already have Google Chrome, so no browser is downloaded
+      - name: Get the browser
+        run: |
+          npm i --no-save --no-package-lock --silent playwright-core
+          CHROME="$(command -v google-chrome || command -v google-chrome-stable || true)"
+          if [ -n "$CHROME" ]; then echo "CHROME_PATH=$CHROME" >> "$GITHUB_ENV"; else npx -y playwright install --with-deps chromium; fi
+
+      - name: Render this part
         env:
           GAME_DIR: ${{ vars.GAME_REPO != '' && '_game' || '.' }}
-        run: node render/render.mjs
+          TAKE: ${{ matrix.id }}
+          PART: ${{ matrix.part }}
+          PARTS: ${{ matrix.parts }}
+        run: node render/render.mjs part
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: part-${{ matrix.id }}-${{ matrix.part }}
+          path: parts/
+          retention-days: 1
+          compression-level: 0
+
+  join:
+    needs: [plan, part]
+    if: always() && needs.plan.result == 'success' && needs.plan.outputs.count != '0'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          filter: blob:none
+          sparse-checkout: |
+            render
+            takes
+
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: part-*
+          path: parts
+          merge-multiple: true
+
+      - name: Keep ffmpeg between runs
+        uses: actions/cache@v4
+        with:
+          path: ~/ffmpeg
+          key: ffmpeg-static-v1
+      - name: Get ffmpeg
+        run: |
+          if command -v ffmpeg >/dev/null; then exit 0; fi
+          if [ ! -x ~/ffmpeg/ffmpeg ]; then
+            mkdir -p ~/ffmpeg
+            curl -fsSL --retry 2 https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz | tar -xJ -C ~/ffmpeg --strip-components=1 || rm -rf ~/ffmpeg
+          fi
+          if [ -x ~/ffmpeg/ffmpeg ]; then echo "$HOME/ffmpeg" >> "$GITHUB_PATH"; else sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg; fi
+
+      - name: Join the parts and add the sound
+        env:
+          PLAN: ${{ needs.plan.outputs.matrix }}
+        run: node render/render.mjs join
 
       - name: Save the videos to the repo
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add videos
+          shopt -s nullglob; files=(videos/*.mp4 videos/*.failed.txt)   # only the files made in this run; old videos are not downloaded here
+          if [ ${#files[@]} -eq 0 ]; then echo "nothing new"; exit 0; fi
+          git add --sparse -- "${files[@]}"
           if git diff --cached --quiet; then echo "nothing new"; exit 0; fi
           git commit -m "New videos"
           for i in 1 2 3 4 5; do git pull --rebase && git push && exit 0; sleep 6; done
