@@ -1044,7 +1044,7 @@ $('#videosList').addEventListener('click', async e => {
   b.disabled = true; b.textContent = 'يُحمَّل…';
   try {
     const r = await ghFetch('/contents/' + path, { accept: 'application/vnd.github.raw' }); if (!r.ok) throw new Error(ghError(r.status));
-    const url = URL.createObjectURL(await r.blob()), name = path.split('/').pop();
+    const raw = await r.blob(), url = URL.createObjectURL(raw.slice(0, raw.size, 'video/mp4')), name = path.split('/').pop();   // GitHub labels the file as text; it is a video
     box.innerHTML = `<video controls playsinline></video><div class="row"><a class="btn pri" download="${name.replace(/[^\w.-]/g, '')}">احفظ الفيديو في الجهاز</a></div>`;
     box.querySelector('video').src = url; box.querySelector('a').href = url;
   } catch (err) { box.textContent = String(err.message || err); }
