@@ -1,7 +1,7 @@
 name: Make videos
 
 # Runs when the game sends a new take (takes/<id>.json), or by hand from the Actions tab.
-# Each take is cut into parts of about 8 seconds that are rendered at the same time on separate machines,
+# Each take is cut into parts of about 5 seconds that are rendered at the same time on separate machines,
 # then the parts are joined, the sound is added, and the video is saved in videos/.
 on:
   push:
@@ -11,9 +11,10 @@ on:
 permissions:
   contents: write
 
+# A new take restarts the run; every run renders all takes that have no video yet, so nothing is lost
 concurrency:
   group: make-videos
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   plan:
@@ -35,7 +36,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.count != '0'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       max-parallel: 20
@@ -64,13 +65,15 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/ffmpeg
-          key: ffmpeg-static-v1
+          key: ffmpeg-static-v2
       - name: Get ffmpeg
+        timeout-minutes: 5
         run: |
           if command -v ffmpeg >/dev/null; then exit 0; fi
           if [ ! -x ~/ffmpeg/ffmpeg ]; then
             mkdir -p ~/ffmpeg
-            curl -fsSL --retry 2 https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz | tar -xJ -C ~/ffmpeg --strip-components=1 || rm -rf ~/ffmpeg
+            curl -fsSL --connect-timeout 10 --max-time 120 https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-linux64-gpl.tar.xz \
+              | tar -xJ -C ~/ffmpeg --strip-components=2 --wildcards '*/bin/ffmpeg' || rm -rf ~/ffmpeg
           fi
           if [ -x ~/ffmpeg/ffmpeg ]; then echo "$HOME/ffmpeg" >> "$GITHUB_PATH"; else sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg; fi
 
@@ -119,13 +122,15 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/ffmpeg
-          key: ffmpeg-static-v1
+          key: ffmpeg-static-v2
       - name: Get ffmpeg
+        timeout-minutes: 5
         run: |
           if command -v ffmpeg >/dev/null; then exit 0; fi
           if [ ! -x ~/ffmpeg/ffmpeg ]; then
             mkdir -p ~/ffmpeg
-            curl -fsSL --retry 2 https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz | tar -xJ -C ~/ffmpeg --strip-components=1 || rm -rf ~/ffmpeg
+            curl -fsSL --connect-timeout 10 --max-time 120 https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-linux64-gpl.tar.xz \
+              | tar -xJ -C ~/ffmpeg --strip-components=2 --wildcards '*/bin/ffmpeg' || rm -rf ~/ffmpeg
           fi
           if [ -x ~/ffmpeg/ffmpeg ]; then echo "$HOME/ffmpeg" >> "$GITHUB_PATH"; else sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg; fi
 

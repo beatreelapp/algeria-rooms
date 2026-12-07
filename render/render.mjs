@@ -27,7 +27,7 @@ const ROOT = path.resolve(process.env.DATA_DIR || '.');
 const GAME = path.resolve(process.env.GAME_DIR || ROOT);
 const OUT = path.resolve(process.env.OUT_DIR || 'parts');
 const FPS = 30, VIEW_W = 540, VIEW_H = 960, SCALE = 2, MAX_SEC = 185;   // the game records up to 3 minutes
-const PART_SEC = 8, MAX_PARTS = 12, BATCH = 10;                         // about 8 seconds of video per machine, at most 12 machines
+const PART_SEC = 5, MAX_PARTS = 18, BATCH = 10;                         // about 5 seconds of video per machine, at most 18 machines
 const takesDir = path.join(ROOT, 'takes'), vidDir = path.join(ROOT, 'videos');
 const mode = process.argv[2] || 'all';
 
