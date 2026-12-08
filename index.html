@@ -955,8 +955,8 @@ const idb = (() => {
   const tx = (mode, fn) => open().then(db => new Promise((res, rej) => { const t = db.transaction('f', mode), q = fn(t.objectStore('f')); t.oncomplete = () => res(q && q.result); t.onerror = () => rej(t.error); }));
   return { put: (k, v) => tx('readwrite', st => st.put(v, k)).catch(() => {}), get: k => tx('readonly', st => st.get(k)).catch(() => null), del: k => tx('readwrite', st => st.delete(k)).catch(() => {}) };
 })();
-const cfg = { takes: [] };
-const saveCfg = () => { if (RENDER) return; idb.put('cfg', { names: names.slice(), R, showNames: G.showNames, autoDoors: G.autoDoors, dust: G.dust, size: G.size, pace: G.speed, autoTrim: G.autoTrim, joyRight: ctl.joyRight, takes: cfg.takes }); };
+const cfg = { takes: [], titles: {} };
+const saveCfg = () => { if (RENDER) return; idb.put('cfg', { names: names.slice(), R, showNames: G.showNames, autoDoors: G.autoDoors, dust: G.dust, size: G.size, pace: G.speed, autoTrim: G.autoTrim, joyRight: ctl.joyRight, takes: cfg.takes, titles: cfg.titles }); };
 const EXT = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif', 'audio/mpeg': 'mp3', 'audio/mp3': 'mp3', 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/ogg': 'ogg', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/aac': 'aac', 'audio/webm': 'webm' };
 const extOf = (blob, name = '') => EXT[blob.type] || (name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5) || 'bin';
 async function hashBlob(blob) { const d = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()); return [...new Uint8Array(d)].slice(0, 12).map(b => b.toString(16).padStart(2, '0')).join(''); }
@@ -1145,7 +1145,7 @@ $('#ghRepo').value = GH.repo; $('#ghToken').value = GH.token;
 async function ghFetch(path, opt = {}) {
   const headers = { Authorization: `Bearer ${GH.token}`, Accept: opt.accept || 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
   if (opt.body) headers['Content-Type'] = 'application/json';
-  return fetch(`https://api.github.com/repos/${GH.repo}${path}`, { method: opt.method || 'GET', headers, body: opt.body });
+  return fetch(`https://api.github.com/repos/${GH.repo}${path}`, { method: opt.method || 'GET', headers, body: opt.body, cache: 'no-store' });   // GitHub lets browsers keep lists for a minute; we always want the fresh one
 }
 const ghError = st => st === 401 ? 'الرمز غير صحيح أو انتهت صلاحيته.' : st === 403 || st === 404 ? 'تحقّق من اسم المستودع، ومن أن الرمز يملك صلاحية Contents: Read and write عليه.' : `خطأ من GitHub (${st}).`;
 const blobB64 = blob => new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1]); fr.onerror = rej; fr.readAsDataURL(blob); });
@@ -1205,6 +1205,11 @@ $('#takesList').addEventListener('click', async e => {
   const b = e.target.closest('[data-a]'); if (!b) return; const id = b.closest('.li').dataset.id;
   if (b.dataset.a === 'del') deleteTake(id); else { b.disabled = true; await sendTake(id, $('#ghStatus')); b.disabled = false; }
 });
+let VIDS = [];   // the videos on GitHub: {id, name, path, sha, size, num}
+const vidDate = id => { const m = /^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})/.exec(id); return m ? new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6]) : null; };
+const fmtWhen = d => d ? d.toLocaleString('ar-DZ', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : '';
+const vidLabel = v => `فيديو ${v.num}` + (cfg.titles[v.id] ? ` · ${cfg.titles[v.id]}` : '');
+const vidFile = v => { const d = vidDate(v.id), p = n => String(n).padStart(2, '0'); return `algeria-rooms-${v.num}` + (d ? `-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}` : '') + '.mp4'; };
 async function refreshVideos() {
   const el = $('#videosList'); if (!GH.repo || !GH.token) { el.innerHTML = '<p class="note">أدخل المستودع والرمز أولًا.</p>'; return; }
   el.innerHTML = '<p class="note">جارٍ التحميل…</p>';
@@ -1212,27 +1217,57 @@ async function refreshVideos() {
     const r = await ghFetch('/contents/videos');
     const all = r.status === 404 ? [] : r.ok ? await r.json() : null;
     if (!all) { el.innerHTML = ''; const p = document.createElement('p'); p.className = 'note bad'; p.textContent = ghError(r.status); el.append(p); return; }
-    const list = all.filter(f => f.name.endsWith('.mp4')).sort((a, b) => b.name.localeCompare(a.name));
+    // numbers follow the order the videos were made, and stay the same after a video is deleted
+    const ids = [...new Set(all.filter(f => /\.(mp4|deleted)$/.test(f.name)).map(f => f.name.replace(/\.(mp4|deleted)$/, '')))].sort();
+    VIDS = all.filter(f => f.name.endsWith('.mp4')).map(f => ({ id: f.name.slice(0, -4), name: f.name, path: f.path, sha: f.sha, size: f.size, num: ids.indexOf(f.name.slice(0, -4)) + 1 })).sort((a, b) => a.num - b.num);
     let changed = false;
     for (const f of all) if (f.name.endsWith('.failed.txt')) { const t = cfg.takes.find(x => x.id + '.failed.txt' === f.name); if (t && t.status === 'sent') { t.status = 'failed'; changed = true; } }
-    for (const f of list) { const t = cfg.takes.find(x => x.id + '.mp4' === f.name); if (t && t.status !== 'ready') { t.status = 'ready'; changed = true; } }
+    for (const v of VIDS) { const t = cfg.takes.find(x => x.id === v.id); if (t && t.status !== 'ready') { t.status = 'ready'; changed = true; } }
     if (changed) { saveCfg(); renderTakes(); }
-    if (!list.length) { el.innerHTML = '<p class="note">لا توجد فيديوهات بعد. بعد إرسال لقطة، يجهز فيديوها خلال دقائق.</p>'; return; }
-    el.innerHTML = list.map(f => `<div class="li" data-p="${encodeURIComponent(f.path)}"><b></b><small></small><button class="btn pri" data-a="get">شاهد وحمّل</button></div>`).join('');
-    list.forEach((f, i) => { const li = el.children[i]; li.querySelector('b').textContent = f.name.replace('.mp4', ''); li.querySelector('small').textContent = (f.size / 1048576).toFixed(1) + ' ميغا'; });
+    if (!VIDS.length) { el.innerHTML = '<p class="note">لا توجد فيديوهات بعد. بعد إرسال لقطة، يجهز فيديوها خلال دقائق.</p>'; return; }
+    el.innerHTML = VIDS.slice().reverse().map(v => `<div class="li" data-id="${v.id}"><div style="flex:1 1 180px"><b></b><small style="display:block"></small></div><button class="btn pri" data-a="get">شاهد</button><button class="btn" data-a="name">سمِّه</button><button class="btn" data-a="vdel">احذف</button></div>`).join('');
+    for (const v of VIDS) {
+      const li = el.querySelector(`[data-id="${v.id}"]`), tk = cfg.takes.find(x => x.id === v.id);
+      li.querySelector('b').textContent = vidLabel(v);
+      li.querySelector('small').textContent = [fmtWhen(vidDate(v.id)), tk ? fmtDur(tk.dur) : '', (v.size / 1048576).toFixed(1) + ' ميغا'].filter(Boolean).join(' · ');
+    }
   } catch (e) { el.innerHTML = '<p class="note bad">تعذّر الاتصال بـ GitHub.</p>'; }
 }
-$('#vidRefresh').addEventListener('click', refreshVideos);
-$('#videosList').addEventListener('click', async e => {
-  const b = e.target.closest('[data-a]'); if (!b) return; const path = decodeURIComponent(b.closest('.li').dataset.p), box = $('#vidBox');
-  b.disabled = true; b.textContent = 'يُحمَّل…';
+async function watchVideo(v, b) {
+  const box = $('#vidBox'); b.disabled = true; b.textContent = 'يُحمَّل…';
   try {
-    const r = await ghFetch('/contents/' + path, { accept: 'application/vnd.github.raw' }); if (!r.ok) throw new Error(ghError(r.status));
-    const raw = await r.blob(), url = URL.createObjectURL(raw.slice(0, raw.size, 'video/mp4')), name = path.split('/').pop();   // GitHub labels the file as text; it is a video
-    box.innerHTML = `<video controls playsinline></video><div class="row"><a class="btn pri" download="${name.replace(/[^\w.-]/g, '')}">احفظ الفيديو في الجهاز</a></div>`;
-    box.querySelector('video').src = url; box.querySelector('a').href = url;
+    const r = await ghFetch('/contents/' + v.path, { accept: 'application/vnd.github.raw' }); if (!r.ok) throw new Error(ghError(r.status));
+    const raw = await r.blob(), url = URL.createObjectURL(raw.slice(0, raw.size, 'video/mp4'));   // GitHub labels the file as text; it is a video
+    box.dataset.id = v.id;
+    box.innerHTML = '<p class="note" style="margin:10px 0 0"></p><video controls playsinline></video><div class="row"><a class="btn pri">احفظ الفيديو في الجهاز</a><button class="btn" data-del="1">احذف هذا الفيديو</button></div>';
+    box.querySelector('p').textContent = vidLabel(v) + ' · ' + fmtWhen(vidDate(v.id));
+    box.querySelector('video').src = url; const a = box.querySelector('a'); a.href = url; a.download = vidFile(v);
+    box.querySelector('[data-del]').addEventListener('click', () => deleteVideo(v));
   } catch (err) { box.textContent = String(err.message || err); }
-  b.disabled = false; b.textContent = 'شاهد وحمّل';
+  b.disabled = false; b.textContent = 'شاهد';
+}
+async function deleteVideo(v) {
+  if (!confirm(`تحذف ${vidLabel(v)} نهائيًا من GitHub؟`)) return;
+  try {
+    const r = await ghFetch('/contents/' + v.path, { method: 'DELETE', body: JSON.stringify({ message: 'delete video ' + v.id, sha: v.sha }) });
+    if (!r.ok) throw new Error(ghError(r.status));
+    await ghPut(`videos/${v.id}.deleted`, new Blob(['deleted\n'], { type: 'text/plain' }), 'video deleted: ' + v.id);   // so the server never makes it again
+    cfg.takes = cfg.takes.filter(x => x.id !== v.id); idb.del('take:' + v.id); delete cfg.titles[v.id]; saveCfg(); renderTakes();
+    const box = $('#vidBox'); if (box.dataset.id === v.id) { box.innerHTML = ''; box.dataset.id = ''; }
+    VIDS = VIDS.filter(x => x !== v); const li = $('#videosList').querySelector(`[data-id="${v.id}"]`); if (li) li.remove();   // gone from the list at once
+    if (!VIDS.length) $('#videosList').innerHTML = '<p class="note">لا توجد فيديوهات.</p>';
+    toast(`حُذف فيديو ${v.num}.`, 2500);
+  } catch (err) { toast(String(err.message || err), 3500); }
+}
+$('#vidRefresh').addEventListener('click', refreshVideos);
+$('#videosList').addEventListener('click', e => {
+  const b = e.target.closest('[data-a]'); if (!b) return; const v = VIDS.find(x => x.id === b.closest('.li').dataset.id); if (!v) return;
+  if (b.dataset.a === 'get') watchVideo(v, b);
+  else if (b.dataset.a === 'vdel') deleteVideo(v);
+  else if (b.dataset.a === 'name') {
+    const t = prompt('عنوان لهذا الفيديو (يظهر في قائمتك فقط):', cfg.titles[v.id] || ''); if (t === null) return;
+    if (t.trim()) cfg.titles[v.id] = t.trim().slice(0, 60); else delete cfg.titles[v.id]; saveCfg(); refreshVideos();
+  }
 });
 
 // ---------- menu ----------
@@ -1270,7 +1305,7 @@ async function restore() {
     if (Array.isArray(c.names)) c.names.forEach((v, k) => { if (k >= 1 && k <= N && v) names[k] = v; });
     if (names[2] === 'تيبازة' && names[3] === 'وهران') { names[2] = 'وهران'; names[3] = 'تيبازة'; }   // Oran is now the second city
     if (Array.isArray(c.R)) c.R.forEach((x, k) => { if (k >= 1 && k <= N) R[k] = readRoomCfg(x); });
-    G.size = +c.size || 2.2; G.speed = +c.pace || 0.5; G.autoTrim = c.autoTrim !== false; setJoySide(!!c.joyRight); cfg.takes = c.takes || [];
+    G.size = +c.size || 2.2; G.speed = +c.pace || 0.5; G.autoTrim = c.autoTrim !== false; setJoySide(!!c.joyRight); cfg.takes = c.takes || []; cfg.titles = c.titles || {};
     G.showNames = !!c.showNames; $('#gNames').checked = G.showNames; applyNames();
     G.autoDoors = c.autoDoors !== false; $('#gAuto').checked = G.autoDoors;
     G.dust = typeof c.dust === 'number' ? c.dust : 0.5; $('#gDust').value = G.dust; $('#oDust').textContent = Math.round(G.dust * 100) + '%'; updateLights(playerRoom);

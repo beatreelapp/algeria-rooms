@@ -49,7 +49,7 @@ function pendingTakes() {
   return (fs.existsSync(takesDir) ? fs.readdirSync(takesDir) : [])
     .filter(f => f.endsWith('.json')).map(f => f.slice(0, -5))
     .filter(id => /^[\w-]+$/.test(id) && (!process.env.ONLY || id === process.env.ONLY))
-    .filter(id => !have.has(id + '.mp4') && !have.has(id + '.failed.txt'))
+    .filter(id => !have.has(id + '.mp4') && !have.has(id + '.failed.txt') && !have.has(id + '.deleted'))   // .deleted: the video was deleted on purpose
     .sort();
 }
 function plan(fixedParts) {
