@@ -81,6 +81,11 @@ body.joyRight #joyRest{left:auto;right:max(26px,env(safe-area-inset-right))}
 body.joyRight #act{right:auto;left:max(18px,env(safe-area-inset-left))}
 #joy{position:fixed;z-index:4;width:112px;height:112px;margin:-56px 0 0 -56px;border-radius:50%;border:2px solid rgba(255,255,255,.35);background:rgba(255,255,255,.06);pointer-events:none}
 #knob{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px;border-radius:50%;background:rgba(255,182,72,.85)}
+#rendering .li{display:block}
+#rendering .rrow{display:flex;align-items:center;gap:10px}
+#rendering .spin{width:22px;height:22px;flex:0 0 auto;border-radius:50%;border:3px solid rgba(255,255,255,.14);border-top-color:var(--lamp);animation:spin 1s linear infinite}
+#rendering .bar{height:8px;border-radius:5px;background:rgba(255,255,255,.12);overflow:hidden;margin-top:8px}
+#rendering .bar i{display:block;height:100%;width:0;background:var(--lamp);transition:width .8s}
 #build{position:fixed;inset:0;z-index:30;display:grid;place-items:center;padding:24px;background:rgba(8,7,11,.96);text-align:center}
 #build .bx{width:min(92vw,440px)}
 #build h4{font:26px/1.2 Lalezar,Tajawal,sans-serif;margin:14px 0 6px}
@@ -174,6 +179,7 @@ label.chk input{width:22px;height:22px;accent-color:var(--lamp)}
     <h5 style="margin:14px 0 4px;font-size:16px">لقطاتي</h5>
     <div id="takesList" class="list"></div>
     <div class="row"><h5 style="margin:6px 0;font-size:16px;flex:1">فيديوهاتي</h5><button class="btn" id="vidRefresh">حدّث القائمة</button></div>
+    <div id="rendering" class="list"></div>
     <div id="videosList" class="list"></div>
     <div id="vidBox"></div>
   </div>
@@ -1431,10 +1437,42 @@ $('#gNames').addEventListener('change', e => { G.showNames = e.target.checked; a
 $('#joyL').addEventListener('click', () => { setJoySide(false); saveCfg(); });
 $('#joyR').addEventListener('click', () => { setJoySide(true); saveCfg(); });
 let panelFrom = 'menu';
+// ---------- videos being made: a row per sent take, with a spinner and how far the server got ----------
+const RW = { timer: 0, tick: 0, runAt: 0, done: 0, total: 0, stage: '', actions: true };
+function drawRendering() {
+  const el = $('#rendering'), sent = cfg.takes.filter(t => t.status === 'sent');
+  if (!sent.length) { el.innerHTML = ''; return; }
+  const frac = RW.total ? RW.done / RW.total : 0;
+  el.innerHTML = sent.map(t => `<div class="li"><div class="rrow"><span class="spin"></span><b>فيديو جديد يُصنع الآن…</b></div><small>${RW.stage || 'في الطابور… GitHub يجهّز الخادم'} · مضى ${mmss((Date.now() - (t.sentAt || t.created)) / 1000)}</small><div class="bar"><i style="width:${Math.max(4, frac * 100).toFixed(0)}%"></i></div></div>`).join('');
+}
+async function renderProgress() {   // the newest "Make videos" run: its parts done out of all
+  if (!RW.actions) { RW.stage = 'يُصنع على الخادم…'; return; }
+  const r = await ghFetch('/actions/workflows/render.yml/runs?per_page=1');
+  if (r.status === 403 || r.status === 404) { RW.actions = false; return; }
+  if (!r.ok) return;
+  const run = ((await r.json()).workflow_runs || [])[0]; if (!run) return;
+  if (run.status === 'queued') { RW.stage = 'في الطابور… GitHub يجهّز الخادم'; RW.done = 0; RW.total = 0; return; }
+  const jr = await ghFetch(`/actions/runs/${run.id}/jobs?per_page=100`); if (!jr.ok) return;
+  const jobs = (await jr.json()).jobs || [], parts = jobs.filter(j => /part/i.test(j.name)), donePart = parts.filter(j => j.status === 'completed').length;
+  const join = jobs.find(j => /join/i.test(j.name));
+  RW.total = parts.length + 2; RW.done = 1 + donePart + (join && join.status === 'completed' ? 1 : 0);
+  RW.stage = run.status === 'completed' ? 'ينهي ويحفظ الفيديو…' : join && join.status === 'in_progress' ? 'يجمع الأجزاء ويضيف الصوت…' : parts.length ? `يرسم الأجزاء: ${donePart} من ${parts.length}` : 'يقسم الفيديو إلى أجزاء…';
+}
+function watchRender() {   // runs while some take is being made; stops by itself
+  clearTimeout(RW.timer); clearInterval(RW.tick);
+  if (!cfg.takes.some(t => t.status === 'sent') || !GH.repo || !GH.token) { drawRendering(); return; }
+  RW.tick = setInterval(drawRendering, 1000); drawRendering();
+  const step = async () => {
+    try { await renderProgress(); if (Date.now() - RW.runAt > 20000) { RW.runAt = Date.now(); await refreshVideos(); renderTakes(); } } catch (e) {}
+    drawRendering();
+    if (cfg.takes.some(t => t.status === 'sent')) RW.timer = setTimeout(step, 7000); else { clearInterval(RW.tick); drawRendering(); }
+  };
+  step();
+}
 function openPanel(from) {
   if (REC && REC.on) stopRecording();
   panelFrom = from; G.playing = false; joy = null; ui.joy.classList.add('hidden'); looks.clear();
-  ui.menu.classList.add('hidden'); ui.hud.classList.add('hidden'); ui.act.classList.add('hidden'); P.panel.classList.remove('hidden'); P.panel.scrollTop = 0; renderTakes(); allRows();
+  ui.menu.classList.add('hidden'); ui.hud.classList.add('hidden'); ui.act.classList.add('hidden'); P.panel.classList.remove('hidden'); P.panel.scrollTop = 0; renderTakes(); allRows(); watchRender();
   setQuiet(true);
 }
 function closePanel() {
@@ -1502,7 +1540,7 @@ async function sendTake(id, statusEl) {
     if (fr.ok) { const j = await fr.json(); await ghFetch(`/contents/videos/${id}.failed.txt`, { method: 'DELETE', body: JSON.stringify({ message: 'retry ' + id, sha: j.sha }) }); }
     const tp = `takes/${id}.json`, ex = await ghFetch('/contents/' + tp), sha = ex.ok ? (await ex.json()).sha : undefined;
     await ghPut(tp, new Blob([JSON.stringify(Object.assign({}, take, { sent: Date.now() }))], { type: 'application/json' }), 'take ' + id, sha);
-    const t = cfg.takes.find(x => x.id === id); if (t) t.status = 'sent'; saveCfg(); renderTakes();
+    const t = cfg.takes.find(x => x.id === id); if (t) { t.status = 'sent'; t.sentAt = Date.now(); } saveCfg(); renderTakes(); watchRender();
     say('أُرسلت ✓ الفيديو يجهز خلال دقائق، وستجده في «فيديوهاتي».', 'note ok'); return true;
   } catch (e) { say(String(e.message || e), 'note bad'); return false; }
 }
