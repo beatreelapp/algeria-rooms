@@ -184,7 +184,7 @@ label.chk input{width:22px;height:22px;accent-color:var(--lamp)}
 window.__fail = function (m) { var b = document.getElementById('go'); if (b) { b.textContent = m; b.disabled = true; } };
 setTimeout(function () { if (!window.__ready) window.__fail('تعذّر تحميل اللعبة. أعد فتح الصفحة.'); }, 25000);
 </script>
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js"}}</script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
 {
@@ -207,7 +207,7 @@ const camera = new THREE.PerspectiveCamera(72, 1, 0.05, 160); camera.rotation.or
 
 // ---------- the trip: room 0 = start, rooms 1..10 = cities, room 11 = the desert ----------
 const N = 10, MAXG = 5, MAX_REC = 180, DW = 1.1, DH = 2.65, DOOR_OPEN = 1.55;   // the door matches door.jpg (tall Casbah door)
-const CITY = ['الجزائر العاصمة', 'وهران', 'تيبازة', 'تلمسان', 'تيزي وزو', 'قسنطينة', 'المسيلة', 'باتنة', 'غرداية', 'تمنراست'];
+const CITY = ['الجزائر العاصمة', 'وهران', 'الجلفة', 'تلمسان', 'تيزي وزو', 'قسنطينة', 'المسيلة', 'باتنة', 'غرداية', 'تمنراست'];
 let names = ['البداية', ...CITY, 'الصحراء'];
 const WID = [8, 8, 8.5, 7.5, 9, 8, 8.5, 7.5, 9, 8, 8.5, 7];
 const DEP = [8, 18, 20, 18, 20, 18, 20, 18, 20, 18, 20, 7];
@@ -456,6 +456,25 @@ function buildRoom(r) {
   paintRoom(r);
 }
 rooms.forEach(buildRoom);
+
+// ---------- the Djelfa roundabout: a giant pomegranate in the middle of the third city's street; you and the guests go around it ----------
+const PROPS = { 3: { file: 'props/djelfa.glb', lz: -8.5, r: 2.2 } };   // lz: how deep in the room; r: radius of its kerb, in metres
+const propsReady = Promise.all(Object.entries(PROPS).map(async ([k, p]) => {
+  try {
+    const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+    const m = (await new GLTFLoader().loadAsync(p.file)).scene, box = new THREE.Box3().setFromObject(m), size = box.getSize(new THREE.Vector3());
+    const s = 2 * p.r / Math.max(size.x, size.z), r = rooms[k];
+    m.traverse(o => { if (o.isMesh) { const old = o.material; o.material = lam({ map: old.map || null, color: old.map ? 0xffffff : old.color }); old.dispose(); } });   // lit like the rest of the city, light on a phone
+    m.scale.setScalar(s); m.position.set(-(box.min.x + box.max.x) / 2 * s, -box.min.y * s + 0.01, p.lz - (box.min.z + box.max.z) / 2 * s);
+    r.g.add(m); const W = toWorld(r, 0, p.lz); r.prop = { lx: 0, lz: p.lz, r: p.r, wx: W.x, wz: W.z };
+  } catch (e) { console.warn('could not load', p.file, e); }
+}));
+function pushOut(ob, x, z, m) {   // a point inside the roundabout moves to its edge
+  let dx = x - ob.x, dz = z - ob.z, d = Math.hypot(dx, dz);
+  if (d >= m) return [x, z];
+  if (d < 1e-4) { dx = 0; dz = 1; d = 1; }
+  return [ob.x + dx / d * m, ob.z + dz / d * m];
+}
 streetReady.then(t => {   // the street spans the width of each city room and repeats along its length
   if (!t) return; t.colorSpace = THREE.SRGBColorSpace;
   for (const r of rooms) {
@@ -817,7 +836,20 @@ function updateChasers(dt) {
       c.blocked += dt; if (c.blocked > 2.2) deactivate(c);
     } else c.blocked = 0;
     const dx = tx - c.pos.x, dz = tz - c.pos.z, dist = Math.hypot(dx, dz), sp = (2.45 + c.k * 0.08) * (1 - c.j * 0.05) * G.speed * dt;
-    if (dist > 0.01) { const m = Math.min(sp, dist); c.pos.x += dx / dist * m; c.pos.z += dz / dist * m; }
+    if (dist > 0.01) {
+      let ux = dx / dist, uz = dz / dist; const ob = rooms[c.room].prop;
+      if (ob) {   // the roundabout is in the way: go round it (guests split, some left, some right)
+        const ox = ob.wx - c.pos.x, oz = ob.wz - c.pos.z, od = Math.hypot(ox, oz), along = ox * ux + oz * uz, cr = ox * uz - oz * ux;
+        if (along > 0 && along < dist && Math.abs(cr) < ob.r + 0.5 && od < ob.r + 2.5) {
+          const side = Math.abs(cr) > 0.05 ? Math.sign(cr) : (c.idx % 2 ? 1 : -1);
+          const pull = Math.min(1, Math.max(0, od - ob.r - 0.45));   // hug the kerb instead of a wide circle
+          ux = (side > 0 ? -oz : oz) / od + ox / od * pull; uz = (side > 0 ? ox : -ox) / od + oz / od * pull;
+          const n = Math.hypot(ux, uz); ux /= n; uz /= n;
+        }
+      }
+      const m = Math.min(sp, dist); c.pos.x += ux * m; c.pos.z += uz * m;
+      if (ob) [c.pos.x, c.pos.z] = pushOut({ x: ob.wx, z: ob.wz }, c.pos.x, c.pos.z, ob.r + 0.35);
+    }
     c.room = roomAt(c.pos.x, c.pos.z, c.room);
     if (!c.nav) { const r = rooms[c.room], l = toLocal(r, c.pos.x, c.pos.z), W = r.w / 2 - 0.4; const P = toWorld(r, Math.max(-W, Math.min(W, l.x)), Math.max(-r.d + 0.4, Math.min(-0.4, l.z))); c.pos.x = P.x; c.pos.z = P.z; }
   }
@@ -900,6 +932,7 @@ function constrain(nx, nz) {     // in the room's own frame: walls stop you, an 
   if (-r.s * x > W2) x = -r.s * W2;
   if (z > -0.3) x = Math.max(r.ex - 0.42, Math.min(r.ex + 0.42, x));
   else if (r.s * x > W2) z = Math.max(r.ez - 0.42, Math.min(r.ez + 0.42, z));
+  if (r.prop) [x, z] = pushOut({ x: r.prop.lx, z: r.prop.lz }, x, z, r.prop.r + 0.3);
   const P = toWorld(r, x, z); return [P.x, P.z];
 }
 function updatePlayer(dt) {
@@ -1319,6 +1352,7 @@ async function restore() {
   if (c) {
     if (Array.isArray(c.names)) c.names.forEach((v, k) => { if (k >= 1 && k <= N && v) names[k] = v; });
     if (names[2] === 'تيبازة' && names[3] === 'وهران') { names[2] = 'وهران'; names[3] = 'تيبازة'; }   // Oran is now the second city
+    if (names[3] === 'تيبازة') names[3] = 'الجلفة';   // Djelfa is now the third city
     if (Array.isArray(c.R)) c.R.forEach((x, k) => { if (k >= 1 && k <= N) R[k] = readRoomCfg(x); });
     G.size = +c.size || 2.2; G.speed = +c.pace || 0.5; G.autoTrim = c.autoTrim !== false; setJoySide(!!c.joyRight); cfg.takes = c.takes || []; cfg.titles = c.titles || {};
     G.showNames = !!c.showNames; $('#gNames').checked = G.showNames; applyNames();
@@ -1393,7 +1427,7 @@ if (RENDER) window.__render = {
     for (let k = 1; k <= N; k++) if (R[k].citySnd) await loadCitySound(k);
     try { await document.fonts.ready; redrawNames(); } catch (e) {}
     ui.title.textContent = '';   // no title on the video
-    await streetReady;
+    await streetReady; await propsReady;
     return { dur: take.dur, guests: chasers.length };
   },
   async frame(t) {
