@@ -6,4 +6,5 @@ exclude:
   - media
   - takes
   - render
+  - factory
   - README.md

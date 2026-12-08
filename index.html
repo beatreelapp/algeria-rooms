@@ -81,6 +81,17 @@ body.joyRight #joyRest{left:auto;right:max(26px,env(safe-area-inset-right))}
 body.joyRight #act{right:auto;left:max(18px,env(safe-area-inset-left))}
 #joy{position:fixed;z-index:4;width:112px;height:112px;margin:-56px 0 0 -56px;border-radius:50%;border:2px solid rgba(255,255,255,.35);background:rgba(255,255,255,.06);pointer-events:none}
 #knob{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px;border-radius:50%;background:rgba(255,182,72,.85)}
+#build{position:fixed;inset:0;z-index:30;display:grid;place-items:center;padding:24px;background:rgba(8,7,11,.96);text-align:center}
+#build .bx{width:min(92vw,440px)}
+#build h4{font:26px/1.2 Lalezar,Tajawal,sans-serif;margin:14px 0 6px}
+#build .spin{width:64px;height:64px;margin:0 auto;border-radius:50%;border:6px solid rgba(255,255,255,.14);border-top-color:var(--lamp);animation:spin 1s linear infinite}
+#build.done .spin,#build.bad .spin{animation:none;border-color:var(--lamp)}
+#build.bad .spin{border-color:var(--red)}
+@keyframes spin{to{transform:rotate(360deg)}}
+#build .bar{height:14px;border-radius:8px;background:rgba(255,255,255,.12);overflow:hidden;margin:14px 0 6px}
+#build .bar i{display:block;height:100%;width:0;background:var(--lamp);border-radius:8px;transition:width .8s}
+#build .st{font-size:18px;margin:6px 0}
+#build .btns{justify-content:center;margin-top:16px}
 #toast{position:fixed;z-index:7;top:16%;left:50%;transform:translateX(-50%);width:min(88vw,460px);text-align:center;padding:12px 18px;border-radius:14px;background:rgba(10,9,14,.78);font-size:17px;opacity:0;pointer-events:none;transition:opacity .5s}
 #count{position:fixed;inset:0;z-index:8;display:grid;place-items:center;font:400 min(40vw,220px)/1 Lalezar,Tajawal,sans-serif;color:#fff;text-shadow:0 0 40px rgba(229,56,59,.8);background:rgba(0,0,0,.35);pointer-events:none}
 #scare{position:fixed;inset:0;z-index:7;display:grid;place-items:center;background:radial-gradient(circle,rgba(120,0,0,.35),rgba(0,0,0,.85));pointer-events:none}
@@ -93,6 +104,13 @@ body.video #hud,body.video #toast,body.video #act,body.video #joyRest{visibility
 <div id="hud" class="ui hidden"><span id="roomTag">البداية</span><span id="recTag" class="hidden">● 0:00</span><button id="bRec">● سجّل</button><button id="bPause">إيقاف</button><button id="bSnd">صوت</button><button id="bCust">إعدادات</button></div>
 <button id="act" class="ui hidden">افتح</button>
 <div id="toast" class="ui" role="status"></div>
+<div id="build" class="hidden" role="alertdialog" aria-live="polite" aria-label="المصنع يبني الجدران"><div class="bx">
+  <div class="spin"></div><h4 id="bTitle"></h4>
+  <div class="bar"><i id="bBar"></i></div>
+  <p class="st" id="bStep"></p><p class="note" id="bTime"></p>
+  <p class="note" id="bHint">اللعبة متوقفة حتى ينتهي البناء. يمكنك إغلاق الهاتف: حين تعود تجد هذه الشاشة في مكانها.</p>
+  <div class="btns"><button class="btn" id="bCancel">إلغاء</button><button class="btn pri hidden" id="bEnter">ادخل المدينة</button><button class="btn pri hidden" id="bRetry">أعد المحاولة</button><button class="btn hidden" id="bClose">إغلاق</button></div>
+</div></div>
 <div id="joyRest" class="ui hidden">ضع إصبعك<br>هنا للمشي</div>
 <div id="joy" class="ui hidden"><div id="knob"></div></div>
 <div id="count" class="ui hidden">3</div>
@@ -165,6 +183,7 @@ label.chk input{width:22px;height:22px;accent-color:var(--lamp)}
     <div class="row"><span>حجم الضيوف:</span><input id="gSize" type="range" min="1.2" max="3.6" step="0.1" value="2.2" aria-label="حجم الضيوف"><output id="oSize">2.2 م</output></div>
     <div class="row"><span>سرعة الضيوف:</span><input id="gSpeed" type="range" min="0.25" max="1.2" step="0.05" value="0.5" aria-label="سرعة الضيوف"><output id="oSpeed">50%</output></div>
     <div class="row"><span>كثافة الغبار:</span><input id="gDust" type="range" min="0" max="1" step="0.05" value="0.5" aria-label="كثافة الغبار"><output id="oDust">50%</output></div>
+    <div class="row"><span>بروز الجدران الثلاثية الأبعاد:</span><input id="gRelief" type="range" min="0" max="1.5" step="0.05" value="0.6" aria-label="بروز الجدران"><output id="oRelief">0.60 م</output></div>
     <label class="chk"><input id="gAuto" type="checkbox" checked>أبواب تلقائية: تنفتح حين تقترب منها، وتنغلق بعد أن تبتعد</label>
     <label class="chk"><input id="gNames" type="checkbox">أظهر أسماء المدن فوق الأبواب (في اللعبة والفيديو)</label>
     <label class="chk"><input id="gTrim" type="checkbox" checked>احذف الصمت من أول الصوت وآخره تلقائيًا (تكرار بلا انقطاع)</label>
@@ -348,7 +367,7 @@ function hasSky(c) {   // a picture whose top is mostly transparent has had its 
 }
 function padTop(c) {   // a few clear rows on top, so nothing above the picture repeats its top edge
   const p = document.createElement('canvas'), extra = Math.max(4, Math.round(c.height * 0.01)); p.width = c.width; p.height = c.height + extra;
-  p.getContext('2d').drawImage(c, 0, extra); p._sky = true; return p;
+  p.getContext('2d').drawImage(c, 0, extra); p._sky = true; p._pad = extra; return p;
 }
 const prepPic = c => c && hasSky(c) ? padTop(c) : c;
 function skylineFit(t, L, h, a, sx, sy, x0, tile) {   // the buildings stand on the street (filling the wall, or repeating along a long wall); above them is our sky
@@ -384,20 +403,112 @@ function fitMural(r) {
     const wi = r.wallInfo[side];
     if (src._sky) skylineFit(m.material.map, wi.L, r.h, src.width / src.height, 1, 1, wi.x0, side !== 'back');
     else fitPic(m.material.map, wi.L / r.h, src.width / src.height, r.wallOff, wi.L, wi.x0, r.h);
+    syncRelief(m.material);
   }
+  syncRelief(r.muralMat);
 }
 function paintRoom(r) {   // the far wall glows; the other walls carry the same picture but take the room's light
   setMural(r, r.src.front || muralPlaceholder(r));
   for (const side of ['left', 'right', 'back']) {
     const m = r.walls[side], src = r.src[side] || r.src.front;
-    if (m.material !== r.plaster) { m.material.map.dispose(); m.material.dispose(); }
-    if (!src) { m.material = r.plaster; continue; }
+    if (m.material !== r.plaster) dropWallMat(m.material);
+    if (!src) { m.material = r.plaster; setWallGeo(r, side, false); continue; }
     const t = picTex(src); m.material = lam({ map: t, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.3, alphaTest: src._sky ? 0.4 : 0 });
+    setWallGeo(r, side, !!src._depthC);
   }
-  fitMural(r); refreshDoorMats();
+  fitMural(r); applyRelief(r); refreshDoorMats();
+}
+
+// ---------- 3D walls: the wall factory's depth map (white = near) bends a wall towards you; around a door the wall stays flat ----------
+const RSTEP = 0.1;   // the wall can bend every 10 cm
+function gridWallGeo(x0, x1, doorX, H) {   // like wallGeo (same frame, same uv in metres), but a fine grid that can bend
+  const xs = [], ys = [], nx = Math.ceil((x1 - x0) / RSTEP), ny = Math.ceil(H / RSTEP);
+  for (let i = 0; i <= nx; i++) xs.push(x0 + (x1 - x0) * i / nx);
+  for (let j = 0; j <= ny; j++) ys.push(H * j / ny);
+  if (doorX !== null) { xs.push(doorX - DW / 2, doorX + DW / 2); ys.push(DH); }
+  const ux = [...new Set(xs.map(v => +v.toFixed(4)))].sort((a, b) => a - b), uy = [...new Set(ys.map(v => +v.toFixed(4)))].sort((a, b) => a - b), W = ux.length;
+  const pos = [], uv = [], idx = [];
+  for (const y of uy) for (const x of ux) { pos.push(x, y, 0); uv.push(x, y); }
+  for (let j = 0; j < uy.length - 1; j++) for (let i = 0; i < W - 1; i++) {
+    if (doorX !== null && Math.abs((ux[i] + ux[i + 1]) / 2 - doorX) < DW / 2 && (uy[j] + uy[j + 1]) / 2 < DH) continue;   // the doorway stays open
+    const a = j * W + i; idx.push(a, a + 1, a + W + 1, a, a + W + 1, a + W);
+  }
+  const g = new THREE.BufferGeometry(), nrm = new Float32Array(pos.length); for (let i = 2; i < nrm.length; i += 3) nrm[i] = 1;
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx); g.computeBoundingSphere(); g.boundingSphere.radius += 1.6; return g;
+}
+function setWallGeo(r, side, grid) {
+  const m = r.walls[side]; if (!!m.userData.grid === grid) return;
+  m.geometry.dispose(); m.geometry = (grid ? gridWallGeo : wallGeo)(...r.wallArgs[side]); m.userData.grid = grid;
+}
+function setMuralGeo(r, grid) {
+  const m = r.muralMesh; if (!m || !!m.userData.grid === grid) return;
+  m.geometry.dispose(); m.geometry = grid ? new THREE.PlaneGeometry(r.w, r.h, Math.ceil(r.w / RSTEP), Math.ceil(r.h / RSTEP)) : new THREE.PlaneGeometry(r.w, r.h);
+  if (grid) { m.geometry.computeBoundingSphere(); m.geometry.boundingSphere.radius += 1.6; } m.userData.grid = grid;
+}
+function reliefTex(c, map) { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.NoColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.wrapS = map.wrapS; t.wrapT = map.wrapT; return t; }
+function addRelief(mat, depthC, doorX, x0, x1) {   // the vertices move towards you by depth × the chosen height; a strip around a door and the wall's two ends stay flat
+  const u = { reliefMap: { value: reliefTex(depthC, mat.map) }, reliefD: { value: G.relief }, reliefT: { value: mat.map.matrix }, reliefDoor: { value: doorX === null ? 1e5 : doorX }, reliefX: { value: new THREE.Vector2(x0, x1) } };
+  mat.userData.relief = u;
+  mat.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, u);
+    sh.vertexShader = 'uniform sampler2D reliefMap;\nuniform float reliefD, reliefDoor;\nuniform vec2 reliefX;\nuniform mat3 reliefT;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+  transformed += normal * texture(reliefMap, (reliefT * vec3(uv, 1.0)).xy).r * reliefD * smoothstep(${(DW / 2 + 0.05).toFixed(2)}, ${(DW / 2 + 0.7).toFixed(2)}, abs(position.x - reliefDoor))
+    * smoothstep(reliefX.x, reliefX.x + 0.6, position.x) * (1.0 - smoothstep(reliefX.y - 0.6, reliefX.y, position.x));`);
+  };
+  mat.customProgramCacheKey = () => 'relief'; mat.needsUpdate = true;
+}
+function clearRelief(mat) {
+  const u = mat && mat.userData.relief; if (!u) return;
+  u.reliefMap.value.dispose(); delete mat.userData.relief; mat.onBeforeCompile = () => {}; mat.customProgramCacheKey = () => 'flat'; mat.needsUpdate = true;
+}
+function syncRelief(mat) {   // the depth map repeats along a long wall exactly like its picture
+  const u = mat && mat.userData.relief, t = mat && mat.map; if (!u || !t) return;
+  const d = u.reliefMap.value; if (d.wrapS !== t.wrapS || d.wrapT !== t.wrapT) { d.wrapS = t.wrapS; d.wrapT = t.wrapT; d.needsUpdate = true; }
+}
+function dropWallMat(mat) { if (mat.map) mat.map.dispose(); clearRelief(mat); if (mat.userData.flat) mat.userData.flat.dispose(); mat.dispose(); }
+function applyRelief(r) {   // walls whose picture has a depth map bend; the door leaves keep a flat copy of the wall, so a closed door still hides in it
+  r.hasRelief = false;
+  const ms = r.muralSrc; if (r.muralMat) clearRelief(r.muralMat);
+  const muralOn = !!(r.muralMat && ms && ms._depthC && r.muralMat.map); setMuralGeo(r, muralOn);
+  if (muralOn) { addRelief(r.muralMat, ms._depthC, null, -r.w / 2, r.w / 2); r.hasRelief = true; }
+  for (const side of ['left', 'right', 'back']) {
+    const m = r.walls[side], src = r.src[side] || r.src.front;
+    if (!src || !src._depthC || m.material === r.plaster) continue;
+    const flat = m.material, mat = flat.clone(); mat.userData = { flat };
+    const [x0, x1, doorX] = r.wallArgs[side]; addRelief(mat, src._depthC, doorX, x0, x1); m.material = mat; r.hasRelief = true;
+  }
+}
+function setRelief(v) {   // how far the near things come out of the wall, in metres
+  G.relief = v;
+  for (const r of rooms) { if (!r.walls) continue; for (const m of [r.muralMat, r.walls.left.material, r.walls.right.material, r.walls.back.material]) if (m && m.userData.relief) m.userData.relief.reliefD.value = v; }
+}
+const reliefPad = r => r.hasRelief ? Math.min(0.5, G.relief * 0.7) : 0;   // you and the guests keep clear of a wall that comes out
+const depthCache = new Map();
+function getDepth(key) {   // the depth map the factory made for this picture: kept in the phone, else on the game's site
+  if (!key) return Promise.resolve(null);
+  return cached(depthCache, key, async () => {
+    let b = RENDER ? null : await idb.get('depth:' + key);
+    if (!b) { try { const res = await fetch(`${RENDER ? mediaBase : ''}depth/${key}.png`, { cache: 'no-cache' }); if (res.ok) b = await res.blob(); } catch (e) {} }
+    return b ? (await imageCanvas(b, 1024)).c : null;
+  });
+}
+function fitDepth(d, src) {   // the depth map, padded like its picture (a few clear rows on top), and flat at its two sides so repeats along a wall meet without a step
+  if (!d) return null;
+  const c = document.createElement('canvas'); c.width = d.width; c.height = Math.round(d.width * src.height / src.width);
+  const off = src._pad ? Math.round(c.height * src._pad / src.height) : 0, g = c.getContext('2d');
+  if (off) g.drawImage(d, 0, 0, d.width, 1, 0, 0, c.width, off);
+  g.drawImage(d, 0, off, c.width, c.height - off);
+  const img = g.getImageData(0, 0, c.width, c.height), px = img.data, ramp = Math.max(2, Math.round(c.width * 0.05));
+  for (let x = 0; x < c.width; x++) {
+    const e = Math.min(1, Math.min(x, c.width - 1 - x) / ramp); if (e >= 1) continue;
+    for (let y = 0; y < c.height; y++) { const i = (y * c.width + x) * 4; px[i] = px[i + 1] = px[i + 2] = px[i] * e; }
+  }
+  g.putImageData(img, 0, 0); return c;
 }
 function refreshDoorMats() {   // each face of a door shows the wall it sits in, so a closed door disappears into its wall
-  for (const d of doors) if (d && rooms[d.k].walls && rooms[d.k - 1].walls) { d.leaf.material[4] = rooms[d.k - 1].walls[d.side].material; d.leaf.material[5] = rooms[d.k].walls.back.material; }
+  const flat = m => m.userData.flat || m;
+  for (const d of doors) if (d && rooms[d.k].walls && rooms[d.k - 1].walls) { d.leaf.material[4] = flat(rooms[d.k - 1].walls[d.side].material); d.leaf.material[5] = flat(rooms[d.k].walls.back.material); }
 }
 function buildRoom(r) {
   const g = new THREE.Group(); g.position.set(r.ox, 0, r.oz); g.rotation.y = r.yaw; world.add(g); r.g = g;
@@ -411,12 +522,13 @@ function buildRoom(r) {
     r.skyMat = new THREE.MeshBasicMaterial({ map: t, fog: false, toneMapped: false });
   }
   add(rectGeo(-r.w / 2, -r.d, r.w / 2, 0), BACK ? glow(makeTex(256, 256, ceilingTiles, 1 / 1.2, 1 / 1.2), 0.12) : CITY_ROOM ? r.skyMat : ceilMat, 0, r.h, 0, g).rotation.x = Math.PI / 2;
-  r.walls = {}; r.wallInfo = {};
+  r.walls = {}; r.wallInfo = {}; r.wallArgs = { back: [-r.w / 2, r.w / 2, r.k ? -r.ex : null, r.h] };
   r.walls.back = add(wallGeo(-r.w / 2, r.w / 2, r.k ? -r.ex : null, r.h), r.plaster, 0, 0, 0, g); r.walls.back.rotation.y = Math.PI;
   r.wallInfo.back = { x0: -r.w / 2, L: r.w };
   for (const side of [-1, 1]) {
     const door = r.k < 11 && side === r.s, key = side < 0 ? 'left' : 'right';
-    const geo = side < 0 ? wallGeo(0, r.d, door ? -r.ez : null, r.h) : wallGeo(-r.d, 0, door ? r.ez : null, r.h);
+    r.wallArgs[key] = side < 0 ? [0, r.d, door ? -r.ez : null, r.h] : [-r.d, 0, door ? r.ez : null, r.h];
+    const geo = wallGeo(...r.wallArgs[key]);
     r.walls[key] = add(geo, r.plaster, side * r.w / 2, 0, 0, g); r.walls[key].rotation.y = -side * Math.PI / 2;
     r.wallInfo[key] = { x0: side < 0 ? 0 : -r.d, L: r.d };
   }
@@ -443,7 +555,7 @@ function buildRoom(r) {
     paintRoom(r); return;
   }
   r.muralMat = new THREE.MeshBasicMaterial({ color: 0xe8e8e8, toneMapped: false });   // the far picture fades in the dust like a real city
-  add(new THREE.PlaneGeometry(r.w, r.h), r.muralMat, 0, r.h / 2, -r.d + 0.004, g);
+  r.muralMesh = add(new THREE.PlaneGeometry(r.w, r.h), r.muralMat, 0, r.h / 2, -r.d + 0.004, g);
   const BY = 3.36;   // the lamps hang at the same height in every room, however high the ceiling
   for (const lz of r.d > 8 ? [-r.d * 0.3, -r.d * 0.72] : [-r.d / 2]) {
     if (!CITY_ROOM) {   // nothing hangs from a sky: under it the light simply comes from above
@@ -526,7 +638,7 @@ function updateLights(pr) {   // the lamps of this room and the next one; the sm
 // ---------- per city settings: pictures, guests, sounds (media refs {h, ext, name}) ----------
 const newRoomCfg = () => ({ wall: null, left: null, right: null, back: null, wallOff: 0.5, count: 1, guests: [{ img: null, snd: null }], citySnd: null, cityVol: 0.6 });
 const R = Array.from({ length: N + 1 }, newRoomCfg);
-const G = { playing: false, busy: false, catches: 0, t0: 0, showNames: false, autoDoors: true, dust: 0.5, size: 2.2, speed: 0.5, autoTrim: true };   // slow guests: made for filming
+const G = { playing: false, busy: false, catches: 0, t0: 0, showNames: false, autoDoors: true, dust: 0.5, relief: 0.6, size: 2.2, speed: 0.5, autoTrim: true };   // slow guests: made for filming
 
 // ---------- media: the same picture or sound is read once ----------
 let mediaBase = '', decodeCtx = null, actx = null;
@@ -553,7 +665,9 @@ async function loadWalls(k) {
   const r = rooms[k], x = R[k]; r.wallOff = x.wallOff;
   const front = await picOf(x.wall, DEFAULT_WALLS[k], 2048);
   r.src = { front: prepPic(front && front.c), left: null, right: null, back: null }; r.wallUrl = front ? front.url : '';
-  for (const side of ['left', 'right', 'back']) { const p = x[side] ? await picOf(x[side], null, 2048) : null; r.src[side] = prepPic(p && p.c); }
+  r.keys = { front: x.wall ? x.wall.h : DEFAULT_WALLS[k] ? 'walls-' + k : null };   // a picture's name at the wall factory
+  for (const side of ['left', 'right', 'back']) { const p = x[side] ? await picOf(x[side], null, 2048) : null; r.src[side] = prepPic(p && p.c); r.keys[side] = x[side] ? x[side].h : null; }
+  for (const side of ['front', 'left', 'right', 'back']) { const sc = r.src[side]; if (sc) sc._depthC = fitDepth(await getDepth(r.keys[side]), sc); }
   paintRoom(r);
 }
 function redrawNames() { for (const d of doors) if (d) d.redraw(); }
@@ -851,7 +965,7 @@ function updateChasers(dt) {
       if (ob) [c.pos.x, c.pos.z] = pushOut({ x: ob.wx, z: ob.wz }, c.pos.x, c.pos.z, ob.r + 0.35);
     }
     c.room = roomAt(c.pos.x, c.pos.z, c.room);
-    if (!c.nav) { const r = rooms[c.room], l = toLocal(r, c.pos.x, c.pos.z), W = r.w / 2 - 0.4; const P = toWorld(r, Math.max(-W, Math.min(W, l.x)), Math.max(-r.d + 0.4, Math.min(-0.4, l.z))); c.pos.x = P.x; c.pos.z = P.z; }
+    if (!c.nav) { const r = rooms[c.room], l = toLocal(r, c.pos.x, c.pos.z), rp = reliefPad(r), W = r.w / 2 - 0.4 - rp; const P = toWorld(r, Math.max(-W, Math.min(W, l.x)), Math.max(-r.d + 0.4 + rp, Math.min(-0.4, l.z))); c.pos.x = P.x; c.pos.z = P.z; }
   }
   for (let a = 0; a < chasers.length; a++) {   // guests keep a little apart instead of melting into one
     const A = chasers[a]; if (!A.active || A.nav) continue;
@@ -923,11 +1037,11 @@ const endPtr = e => {
 cv.addEventListener('pointerup', endPtr); cv.addEventListener('pointercancel', endPtr);
 
 function constrain(nx, nz) {     // in the room's own frame: walls stop you, an open door lets you through
-  const r = rooms[playerRoom], l = toLocal(r, nx, nz), fd = r.k ? doors[r.k] : null, bd = r.k < 11 ? doors[r.k + 1] : null, W2 = r.w / 2 - 0.3;
+  const r = rooms[playerRoom], l = toLocal(r, nx, nz), fd = r.k ? doors[r.k] : null, bd = r.k < 11 ? doors[r.k + 1] : null, rp = reliefPad(r), W2 = r.w / 2 - 0.3 - rp;
   let x = l.x, z = l.z;
   const thrF = fd && fd.t > 0.55 && Math.abs(x - r.ex) < 0.42, thrB = bd && bd.t > 0.55 && Math.abs(z - r.ez) < 0.42;
   if (z > -0.3 && !thrF) z = -0.3;
-  if (z < -r.d + 0.3) z = -r.d + 0.3;
+  if (z < -r.d + 0.3 + rp) z = -r.d + 0.3 + rp;
   if (r.s * x > W2 && !thrB) x = r.s * W2;
   if (-r.s * x > W2) x = -r.s * W2;
   if (z > -0.3) x = Math.max(r.ex - 0.42, Math.min(r.ex + 0.42, x));
@@ -961,7 +1075,7 @@ function snapFrame(t) {   // [t, x, z, yaw, pitch, bob, room, fade, scare, scare
   return f.map(r3);
 }
 function snapshotSettings() {
-  return { size: G.size, names: names.slice(), showNames: G.showNames, dust: G.dust,
+  return { size: G.size, names: names.slice(), showNames: G.showNames, dust: G.dust, relief: G.relief,
     rooms: R.map((x, k) => k === 0 ? null : { wall: x.wall, left: x.left, right: x.right, back: x.back, wallOff: x.wallOff, count: x.count, citySnd: x.citySnd, cityVol: x.cityVol,
       guests: x.guests.slice(0, x.count).map((g, j) => ({ img: g.img, icon: g.icon !== false, snd: g.snd ? Object.assign({}, g.snd, { trim: ((chaserOf(k, j) || {}).trim || g.snd.trim || [0, 0]).map(r3) }) : null })) }) };
 }
@@ -1004,7 +1118,7 @@ const idb = (() => {
   return { put: (k, v) => tx('readwrite', st => st.put(v, k)).catch(() => {}), get: k => tx('readonly', st => st.get(k)).catch(() => null), del: k => tx('readwrite', st => st.delete(k)).catch(() => {}) };
 })();
 const cfg = { takes: [], titles: {} };
-const saveCfg = () => { if (RENDER) return; idb.put('cfg', { names: names.slice(), R, showNames: G.showNames, autoDoors: G.autoDoors, dust: G.dust, size: G.size, pace: G.speed, autoTrim: G.autoTrim, joyRight: ctl.joyRight, takes: cfg.takes, titles: cfg.titles }); };
+const saveCfg = () => { if (RENDER) return; idb.put('cfg', { names: names.slice(), R, showNames: G.showNames, autoDoors: G.autoDoors, dust: G.dust, relief: G.relief, build: cfg.build || null, size: G.size, pace: G.speed, autoTrim: G.autoTrim, joyRight: ctl.joyRight, takes: cfg.takes, titles: cfg.titles }); };
 const EXT = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif', 'audio/mpeg': 'mp3', 'audio/mp3': 'mp3', 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/ogg': 'ogg', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/aac': 'aac', 'audio/webm': 'webm' };
 const extOf = (blob, name = '') => EXT[blob.type] || (name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5) || 'bin';
 async function hashBlob(blob) { const d = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()); return [...new Uint8Array(d)].slice(0, 12).map(b => b.toString(16).padStart(2, '0')).join(''); }
@@ -1027,6 +1141,7 @@ P.list.innerHTML = Array.from({ length: N }, (_, i) => i + 1).map(n => `
       <div class="row"><input class="txt" data-k="name" maxlength="24" aria-label="اسم المدينة ${n}"></div>
       <h5>صورة المدينة (تغطي الجدران الأربعة)</h5>
       <div class="row"><label class="btn pri file">اختر الصورة<input type="file" accept="image/*" data-k="wall"></label><button class="btn" data-a="delwall">إزالة</button></div>
+      <div class="row"><button class="btn" data-a="build">اجعل جدرانها ثلاثية الأبعاد</button><span class="note rl"></span></div>
       <div class="row"><span>الجزء الظاهر (أسفل ← أعلى):</span><input type="range" class="wo" min="0" max="1" step="0.05" value="0.5" aria-label="موضع الصورة"></div>
       <details class="more"><summary>صور مختلفة للجدران الأخرى (اختياري)</summary>
         ${['left', 'right', 'back'].map(side => `<div class="row"><span style="min-width:9em">${SIDE_AR[side]}</span><label class="btn file">اختر<input type="file" accept="image/*" data-k="${side}"></label><button class="btn" data-a="del-${side}">إزالة</button><span class="note" data-st="${side}"></span></div>`).join('')}
@@ -1057,6 +1172,7 @@ function rowUI(n) {
   const el = row(n), x = R[n], gl = el.querySelector('.gl');
   el.querySelector('.nm').textContent = `${n}. ${names[n]}` + (x.count > 1 ? ` · ${x.count} ضيوف` : '');
   const ni = el.querySelector('[data-k="name"]'); if (document.activeElement !== ni) ni.value = names[n];
+  el.querySelector('.rl').textContent = rooms[n].hasRelief ? '✓ جدرانها ثلاثية الأبعاد' : '';
   el.querySelector('.cs').textContent = x.citySnd ? (x.citySnd.name || 'صوت') : 'بلا صوت'; el.querySelector('.cv').value = x.cityVol; el.querySelector('.ocv').textContent = Math.round(x.cityVol * 100) + '%';
   const tw = el.querySelector('.thw'); if (rooms[n].wallUrl) tw.src = rooms[n].wallUrl; else tw.removeAttribute('src');
   const c0 = chaserOf(n, 0); el.querySelector('summary .thg').src = c0 ? c0.url : '';
@@ -1139,6 +1255,7 @@ P.list.addEventListener('click', e => {
   if (a === 'count') { setCount(n, +b.dataset.v); return; }
   if (a === 'play') playPreview(c);
   else if (a === 'stop') stopPreview();
+  else if (a === 'build') startBuild(n);
   else if (a === 'cplay') { initAudio(); const cs = cityAudio[n]; if (cs && cs.buf) playLoop(cs.buf, cs.trim[0], cs.trim[1] > cs.trim[0] + 0.05 ? cs.trim[1] : cs.buf.duration, 1, R[n].cityVol * CITY_GAIN); else toast('لا يوجد صوت لهذه المدينة بعد.', 2500); }
   else if (a === 'cstop') stopPreview();
   else if (a === 'cdel') { stopPreview(); R[n].citySnd = null; loadCitySound(n); saveCfg(); rowUI(n); }
@@ -1161,6 +1278,8 @@ P.trim.addEventListener('change', () => {
 function setJoySide(right) { ctl.joyRight = right; document.body.classList.toggle('joyRight', right); $('#joyL').setAttribute('aria-pressed', !right); $('#joyR').setAttribute('aria-pressed', right); }
 $('#gDust').addEventListener('input', e => { G.dust = +e.target.value; $('#oDust').textContent = Math.round(G.dust * 100) + '%'; updateLights(playerRoom); });
 $('#gDust').addEventListener('change', saveCfg);
+$('#gRelief').addEventListener('input', e => { setRelief(+e.target.value); $('#oRelief').textContent = G.relief.toFixed(2) + ' م'; });
+$('#gRelief').addEventListener('change', saveCfg);
 $('#gAuto').addEventListener('change', e => { G.autoDoors = e.target.checked; saveCfg(); });
 $('#gNames').addEventListener('change', e => { G.showNames = e.target.checked; applyNames(); saveCfg(); });
 $('#joyL').addEventListener('click', () => { setJoySide(false); saveCfg(); });
@@ -1253,6 +1372,127 @@ $('#takesList').addEventListener('click', async e => {
   const b = e.target.closest('[data-a]'); if (!b) return; const id = b.closest('.li').dataset.id;
   if (b.dataset.a === 'del') deleteTake(id); else { b.disabled = true; await sendTake(id, $('#ghStatus')); b.disabled = false; }
 });
+// ---------- the wall factory: GitHub turns a city's pictures into 3D walls; meanwhile the game stands still and shows how far it got ----------
+const BSTEPS = [['', 'في الطابور… GitHub يجهّز العامل', 30], ['Get the pictures', 'يأخذ الصور…', 15], ['Tools', 'يحضّر أدوات الذكاء…', 100], ['Depth', 'يعرف القريب والبعيد في كل صورة…', 45], ['Save', 'يحفظ الجدران…', 20]];
+const B = { job: null, timer: 0, tick: 0, stage: 0, stageT: 0, actions: true };
+const bui = { box: $('#build'), title: $('#bTitle'), bar: $('#bBar'), step: $('#bStep'), time: $('#bTime'), hint: $('#bHint'), cancel: $('#bCancel'), enter: $('#bEnter'), retry: $('#bRetry'), close: $('#bClose') };
+const mmss = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+function buildItems(k) {   // every picture of this city: your own ones, or the built-in one
+  const x = R[k], items = [];
+  if (x.wall) items.push({ key: x.wall.h, ref: x.wall }); else if (DEFAULT_WALLS[k]) items.push({ key: 'walls-' + k, src: DEFAULT_WALLS[k] });
+  for (const side of ['left', 'right', 'back']) if (x[side]) items.push({ key: x[side].h, ref: x[side] });
+  return items.filter((it, i, a) => a.findIndex(o => o.key === it.key) === i);
+}
+function showBuild() {
+  if (REC && REC.on) stopRecording();
+  if (actx) actx.suspend(); document.querySelectorAll('video').forEach(v => v.pause());
+  joy = null; ui.joy.classList.add('hidden'); looks.clear(); for (const kc in keys) keys[kc] = false;
+  bui.box.classList.remove('hidden', 'done', 'bad'); bui.title.textContent = `المصنع يبني جدران ${names[B.job.k]}`; bui.hint.hidden = false;
+  bui.cancel.classList.toggle('hidden', B.job.phase !== 'wait'); bui.enter.classList.add('hidden'); bui.retry.classList.add('hidden'); bui.close.classList.add('hidden');
+  B.stage = -1; setStage(0); clearInterval(B.tick); B.tick = setInterval(drawBuild, 1000); drawBuild();
+}
+function setStage(i, text) { if (i !== B.stage) { B.stage = i; B.stageT = Date.now(); } bui.step.textContent = text || BSTEPS[i][1]; drawBuild(); }
+function drawBuild() {
+  const j = B.job; if (!j) return;
+  bui.time.textContent = `مضى ${mmss((Date.now() - j.t0) / 1000)} · يأخذ عادة من 3 إلى 6 دقائق`;
+  if (j.phase === 'wait' || j.phase === 'send') bui.bar.style.width = (100 * (B.stage + Math.min(0.9, (Date.now() - B.stageT) / 1000 / BSTEPS[B.stage][2])) / BSTEPS.length).toFixed(1) + '%';
+}
+async function startBuild(k) {
+  if (B.job) return;
+  if (!GH.repo || !GH.token) { toast('اربط GitHub أولًا في «التصوير والفيديوهات»: المصنع يعمل هناك.', 3500); return; }
+  const items = buildItems(k); if (!items.length) { toast(`اختر صورة لـ${names[k]} أولًا.`, 3000); return; }
+  B.job = { id: `${Date.now().toString(36)}-${k}`, k, t0: Date.now(), sha: '', runId: 0, phase: 'send' }; B.actions = true;
+  showBuild(); setStage(0, 'يرسل الصور إلى المصنع…');
+  try {
+    const list = [];
+    for (const it of items) {
+      if (!it.ref) { list.push({ key: it.key, src: it.src }); continue; }
+      const path = `media/${it.ref.h}.${it.ref.ext}`;
+      if (!(await ghExists(path))) { const blob = await idb.get('m:' + it.ref.h); if (!blob) throw new Error('لم أجد إحدى صور المدينة في الهاتف. اخترها من جديد.'); await ghPut(path, blob, 'media ' + it.ref.h); }
+      list.push({ key: it.key, src: path });
+    }
+    const body = JSON.stringify({ id: B.job.id, city: k, items: list });
+    const r = await ghFetch(`/contents/factory/jobs/${B.job.id}.json`, { method: 'PUT', body: JSON.stringify({ message: 'build walls ' + B.job.id, content: btoa(body) }) });
+    if (!r.ok) throw new Error(ghError(r.status));
+    B.job.sha = (await r.json()).commit.sha; B.job.phase = 'wait'; cfg.build = B.job; saveCfg();
+    bui.cancel.classList.remove('hidden'); setStage(0); pollBuild();
+  } catch (e) { buildFailed(String(e.message || e)); }
+}
+async function findRun(j) {   // the GitHub run that builds this job, if the key may read it
+  if (!B.actions) return null;
+  const r = await ghFetch(j.runId ? `/actions/runs/${j.runId}` : `/actions/workflows/factory.yml/runs?head_sha=${j.sha}&per_page=5`);
+  if (r.status === 403 || r.status === 404) { B.actions = false; return null; }
+  if (!r.ok) return null;
+  const d = await r.json(), run = j.runId ? d : (d.workflow_runs || [])[0];
+  if (run && !j.runId) { j.runId = run.id; saveCfg(); }
+  return run || null;
+}
+async function runStage(run) {   // which of the factory's steps is working now
+  const r = await ghFetch(`/actions/runs/${run.id}/jobs`); if (!r.ok) return 1;
+  const steps = (((await r.json()).jobs || [])[0] || {}).steps || [];
+  const cur = steps.find(x => x.status === 'in_progress') || steps.filter(x => x.status === 'completed').pop();
+  if (!cur) return 1; if (/^Post |^Complete job/.test(cur.name)) return 4;
+  const i = BSTEPS.findIndex(([n], i) => i && cur.name.startsWith(n)); return i > 0 ? i : 1;
+}
+async function readDone(j) { const r = await ghFetch(`/contents/factory/done/${j.id}.json`, { accept: 'application/vnd.github.raw' }); return r.ok ? r.json() : null; }
+async function pollBuild() {
+  clearTimeout(B.timer); const j = B.job; if (!j || j.phase !== 'wait') return;
+  try {
+    const run = await findRun(j), age = (Date.now() - j.t0) / 1000;
+    if (run) {
+      if (run.status === 'completed') return finishBuild(run.conclusion);
+      setStage(run.status === 'in_progress' ? await runStage(run) : 0);
+    } else {
+      const d = await readDone(j); if (d) return finishBuild('success', d);
+      if (B.actions && age > 360) return buildFailed('لم يبدأ المصنع على GitHub. أعد المحاولة بعد قليل.');
+      if (!B.actions) { let t = age, i = 0; while (i < BSTEPS.length - 1 && t > BSTEPS[i][2]) t -= BSTEPS[i++][2]; setStage(i); }   // the key cannot see the run: guess the step from the time
+      if (age > 1800) return buildFailed('تأخر المصنع كثيرًا. أعد المحاولة.');
+    }
+  } catch (e) {}   // the internet dropped for a moment: just ask again
+  B.timer = setTimeout(pollBuild, 6000);
+}
+async function finishBuild(conclusion, done) {
+  const j = B.job; clearTimeout(B.timer);
+  try {
+    done = done || await readDone(j);
+    if (!done) return conclusion === 'cancelled' ? buildEnd('bad', 'أُلغي البناء. لم يتغير شيء.') : buildFailed('تعذّر البناء على GitHub. أعد المحاولة بعد قليل.');
+    setStage(4, 'ينزّل الجدران إلى الهاتف…');
+    const good = (done.items || []).filter(i => i.ok);
+    for (const it of good) {
+      const r = await ghFetch(`/contents/depth/${it.key}.png`, { accept: 'application/vnd.github.raw' }); if (!r.ok) throw new Error(ghError(r.status));
+      const b = await r.blob(); await idb.put('depth:' + it.key, b.slice(0, b.size, 'image/png')); depthCache.delete(it.key);
+    }
+    if (!good.length) return buildFailed('لم يستطع المصنع قراءة الصور. ' + (((done.items || [])[0] || {}).error || ''));
+    await loadWalls(j.k); rowUI(j.k);
+    buildEnd('done', done.ok ? `✓ جاهز! جدران ${names[j.k]} صارت ثلاثية الأبعاد.` : '✓ جاهز، لكن بعض الصور لم تُبنَ.');
+  } catch (e) { buildFailed(String(e.message || e)); }
+}
+function buildFailed(msg) { buildEnd('bad', 'لم يكتمل البناء: ' + msg); }
+function buildEnd(kind, msg) {
+  clearTimeout(B.timer); clearInterval(B.tick); cfg.build = null; saveCfg();
+  if (!B.job) return; B.job.phase = kind;
+  bui.box.classList.add(kind); bui.step.textContent = msg; bui.hint.hidden = true;
+  if (kind === 'done') bui.bar.style.width = '100%';
+  bui.cancel.classList.add('hidden'); bui.enter.classList.toggle('hidden', kind !== 'done'); bui.retry.classList.toggle('hidden', kind === 'done'); bui.close.classList.remove('hidden');
+}
+function hideBuild() {
+  const k = B.job ? B.job.k : 0; B.job = null; clearTimeout(B.timer); clearInterval(B.tick); bui.box.classList.add('hidden');
+  if (G.playing && actx) actx.resume(); return k;
+}
+bui.close.addEventListener('click', hideBuild);
+bui.retry.addEventListener('click', () => startBuild(hideBuild()));
+bui.enter.addEventListener('click', () => { const k = hideBuild(); closePanel(); startOrResume(); respawn(k); });
+bui.cancel.addEventListener('click', async () => {
+  const j = B.job; if (!j || j.phase !== 'wait') return; bui.cancel.disabled = true;
+  try {
+    if (j.runId) { const r = await ghFetch(`/actions/runs/${j.runId}/cancel`, { method: 'POST' }); if (!r.ok && r.status !== 409) throw new Error('cancel'); }
+    const f = await ghFetch(`/contents/factory/jobs/${j.id}.json`);
+    if (f.ok) await ghFetch(`/contents/factory/jobs/${j.id}.json`, { method: 'DELETE', body: JSON.stringify({ message: 'cancel ' + j.id, sha: (await f.json()).sha }) });
+    buildEnd('bad', 'أُلغي البناء. لم يتغير شيء.');
+  } catch (e) { toast('لا أستطيع الإلغاء الآن. انتظر حتى ينتهي.', 3500); }
+  bui.cancel.disabled = false;
+});
+
 let VIDS = [];   // the videos on GitHub: {id, name, path, sha, size, num}
 const vidDate = id => { const m = /^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})/.exec(id); return m ? new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6]) : null; };
 const fmtWhen = d => d ? d.toLocaleString('ar-DZ', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : '';
@@ -1332,7 +1572,7 @@ ui.pause.addEventListener('click', () => { if (REC && REC.on) stopRecording(); G
 ui.snd.addEventListener('click', () => { muted = !muted; if (master) master.gain.value = muted ? 0 : 1; if (listener) listener.setMasterVolume(muted ? 0 : 1); ui.snd.textContent = muted ? 'صامت' : 'صوت'; });
 ui.act.addEventListener('click', () => { if (actDoor && G.playing) toggleDoor(actDoor); });
 ui.again.addEventListener('click', () => { ui.win.classList.add('hidden'); ui.hud.classList.remove('hidden'); G.t0 = performance.now(); G.catches = 0; respawn(0); G.playing = true; });
-document.addEventListener('visibilitychange', () => { if (!actx) return; if (document.hidden) actx.suspend(); else if (G.playing) actx.resume(); });
+document.addEventListener('visibilitychange', () => { if (!actx) return; if (document.hidden) actx.suspend(); else if (G.playing && !B.job) actx.resume(); });
 function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = w < h ? 84 : 72; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
 
@@ -1358,6 +1598,7 @@ async function restore() {
     G.showNames = !!c.showNames; $('#gNames').checked = G.showNames; applyNames();
     G.autoDoors = c.autoDoors !== false; $('#gAuto').checked = G.autoDoors;
     G.dust = typeof c.dust === 'number' ? c.dust : 0.5; $('#gDust').value = G.dust; $('#oDust').textContent = Math.round(G.dust * 100) + '%'; updateLights(playerRoom);
+    G.relief = typeof c.relief === 'number' ? c.relief : 0.6; $('#gRelief').value = G.relief; $('#oRelief').textContent = G.relief.toFixed(2) + ' م'; cfg.build = c.build || null;
     P.size.value = G.size; P.oSize.textContent = G.size.toFixed(1) + ' م'; P.speed.value = G.speed; P.oSpeed.textContent = Math.round(G.speed * 100) + '%'; P.trim.checked = G.autoTrim;
   }
   redrawNames();
@@ -1365,6 +1606,7 @@ async function restore() {
   rebuildChasers(); allRows();
   await loadAllChasers(); allRows(); renderTakes();
   for (let k = 1; k <= N; k++) if (R[k].citySnd) loadCitySound(k);
+  if (cfg.build) { B.job = cfg.build; showBuild(); if (B.job.phase === 'send') buildFailed('انقطع الإرسال قبل أن يصل إلى المصنع. أعد المحاولة.'); else pollBuild(); }
   if (R.some(x => x.wall || x.guests.some(g => g.img))) ui.hint.textContent = 'صورك محفوظة في المدن. يمكنك تغييرها من «المدن والضيوف والتصوير».';
 }
 
@@ -1418,7 +1660,7 @@ if (RENDER) window.__render = {
   async load(take, base = '') {
     if (take.v !== 2) throw new Error('this take was recorded by an older version of the game');
     RT = take; mediaBase = base; decodeCtx = new OfflineAudioContext(2, 44100, 44100);
-    const S = take.settings; G.size = S.size || 2.2; G.showNames = !!S.showNames; applyNames(); G.dust = typeof S.dust === 'number' ? S.dust : 0.5; updateLights(playerRoom);
+    const S = take.settings; G.size = S.size || 2.2; G.showNames = !!S.showNames; applyNames(); G.dust = typeof S.dust === 'number' ? S.dust : 0.5; updateLights(playerRoom); G.relief = typeof S.relief === 'number' ? S.relief : 0;
     S.names.forEach((v, k) => { if (v) names[k] = v; });
     for (let k = 1; k <= N; k++) R[k] = readRoomCfg(S.rooms[k]);
     redrawNames(); rebuildChasers();
@@ -1505,6 +1747,7 @@ if (RENDER) window.__render = {
 rebuildChasers(); updateLights(0);
 const clock = new THREE.Clock();
 if (!RENDER) renderer.setAnimationLoop(() => {
+  if (B.job) { clock.getDelta(); return; }   // the wall factory is building: everything stands still
   const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
   if (G.playing && !G.busy) updatePlayer(dt);
   else if (!started) { yaw = Math.sin(t * 0.2) * 0.22; pitch = 0.04; }
