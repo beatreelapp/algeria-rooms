@@ -2,7 +2,8 @@ name: Wall factory
 
 # Runs when the game asks for something to be built (factory/jobs/<id>.json), or by hand from the Actions tab.
 #  - walls: a depth map (white = near) for each wall picture, with Depth Anything V2 Small -> depth/<key>.png
-#  - guest: a guest's picture becomes a 3D model on a free TRELLIS space on Hugging Face -> guests3d/<key>.glb
+#  - guest: a guest's picture becomes a 3D model on a free TRELLIS space on Hugging Face, then gets bones and
+#    moves (Blender's Python module + the Quaternius animation library) -> guests3d/<key>.glb
 # The game shows these step names as its progress, so keep them.
 on:
   push:
@@ -24,6 +25,7 @@ jobs:
       - name: Get the pictures
         uses: actions/checkout@v5
         with:
+          ref: ${{ github.event.repository.default_branch }}   # the newest workers and results, even for a run that waited in line
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             /*
@@ -44,7 +46,9 @@ jobs:
       - name: 'Tools: Python'
         uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
+          python-version: |
+            3.11
+            3.12
           cache: pip
           cache-dependency-path: factory/requirements*.txt
       - name: 'Tools: AI model cache'
@@ -60,6 +64,8 @@ jobs:
         if: steps.what.outputs.guest == 'true'
         run: |
           pip install -r factory/requirements-guest.txt
+          python3.11 -m pip install -r factory/requirements-blender.txt
+          sudo apt-get install -y -qq libxrender1 libxi6 libxxf86vm1 libxfixes3 libxkbcommon0 libsm6 libgl1 >/dev/null || true
           npm install --prefix factory --no-audit --no-fund
       - name: Depth
         if: steps.what.outputs.walls == 'true'
@@ -68,6 +74,7 @@ jobs:
         if: steps.what.outputs.guest == 'true'
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          BLENDER_PY: python3.11
         run: python factory/guest.py
       - name: Save
         if: always()

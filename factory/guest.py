@@ -1,13 +1,18 @@
-"""The guest factory, first part: a guest's picture becomes a 3D model.
+"""The guest factory: a guest's picture becomes a 3D model that walks.
 
-For every job in factory/jobs/ with "kind": "guest" that has no result yet, it sends the picture to a free
-TRELLIS space on Hugging Face (MIT licence), takes the GLB it makes, lightens it for a phone
-(factory/lighten.mjs) and saves it as guests3d/<key>.glb. The result goes to factory/done/<id>.json.
-If one space is down it tries the next one. The free daily GPU time belongs to the HF_TOKEN account.
+For every job in factory/jobs/ with "kind": "guest" that has no result yet:
+1. the picture goes to a free TRELLIS space on Hugging Face (MIT licence), which makes a 3D model;
+   if one space is down it tries the next one; the free daily GPU time belongs to the HF_TOKEN account;
+2. the model gets fewer triangles (factory/lighten.mjs geo);
+3. it gets bones and moves (factory/rig.py, Blender's Python module) - if that fails it stays a statue;
+4. its pictures get lighter (factory/lighten.mjs tex) and it is saved as guests3d/<key>.glb.
+A job with "reuse": true skips step 1 when guests3d/<key>.glb already exists.
+The result goes to factory/done/<id>.json.
 """
 import glob, json, os, re, shutil, subprocess, traceback
 
-SPACES = ['trellis-community/TRELLIS', 'JeffreyXiang/TRELLIS', 'Nymbo/TRELLIS', 'sthamann83/TRELLIS']
+SPACES = ['trellis-community/TRELLIS', 'microsoft/TRELLIS.2', 'JeffreyXiang/TRELLIS']
+BLENDER_PY = os.environ.get('BLENDER_PY', 'python3.11')
 QUOTA = re.compile(r'quota|exceeded|ZeroGPU|GPU duration|limit', re.I)
 
 
@@ -28,22 +33,34 @@ def trellis(space, picture):
     from gradio_client import Client, handle_file
     c = Client(space, hf_token=os.environ.get('HF_TOKEN') or None, verbose=False)
     eps = c.view_api(return_format='dict', print_info=False)['named_endpoints']
-    if '/image_to_3d' not in eps or '/extract_glb' not in eps:
-        raise RuntimeError('this space has no image_to_3d / extract_glb')
+    print(space, 'offers', ', '.join(eps), flush=True)
     names = lambda ep: {p.get('parameter_name') for p in eps[ep].get('parameters', [])}
+    pick = lambda want, ep: {k: v for k, v in want.items() if k in names(ep)}
     if '/start_session' in eps:
         c.predict(api_name='/start_session')
     img = handle_file(picture)
     if '/preprocess_image' in eps:   # cuts the background away, as the space's own page does
         img = handle_file(as_path(c.predict(image=img, api_name='/preprocess_image')))
-    want = dict(image=img, multiimages=[], is_multiimage=False, seed=0, ss_guidance_strength=7.5, ss_sampling_steps=12,
-                slat_guidance_strength=3.0, slat_sampling_steps=12, multiimage_algo='stochastic')
-    c.predict(**{k: v for k, v in want.items() if k in names('/image_to_3d')}, api_name='/image_to_3d')
-    out = c.predict(**{k: v for k, v in dict(mesh_simplify=0.95, texture_size=1024).items() if k in names('/extract_glb')}, api_name='/extract_glb')
+    gen = dict(image=img, multiimages=[], is_multiimage=False, seed=0, randomize_seed=False, ss_guidance_strength=7.5, ss_sampling_steps=12,
+               slat_guidance_strength=3.0, slat_sampling_steps=12, multiimage_algo='stochastic', mesh_simplify=0.95, texture_size=1024)
+    if '/generate_and_extract_glb' in eps:   # one call does it all (trellis-community)
+        out = c.predict(**pick(gen, '/generate_and_extract_glb'), api_name='/generate_and_extract_glb')
+    elif '/image_to_3d' in eps and '/extract_glb' in eps:   # the original two calls
+        c.predict(**pick(gen, '/image_to_3d'), api_name='/image_to_3d')
+        out = c.predict(**pick(gen, '/extract_glb'), api_name='/extract_glb')
+    else:   # any other call that takes an image and gives a GLB
+        ep = next((e for e in eps if 'glb' in e.lower() and 'image' in names(e)), None)
+        if not ep:
+            raise RuntimeError('this space has no call that makes a GLB from a picture')
+        out = c.predict(**pick(gen, ep), api_name=ep)
     glb = as_path(out)
-    if not glb:
+    if not glb or not glb.lower().endswith('.glb'):
         raise RuntimeError('the space gave no GLB file')
     return glb
+
+
+def node(*args):
+    subprocess.run(['node', 'factory/lighten.mjs', *args], check=True)
 
 
 def main():
@@ -62,22 +79,38 @@ def main():
             try:
                 if not re.fullmatch(r'[\w.-]{1,80}', key) or '..' in src or src.startswith('/') or not os.path.isfile(src):
                     raise ValueError('picture not found: ' + src)
-                errors = []
-                for space in SPACES:
-                    try:
-                        print('trying', space, flush=True)
-                        raw = trellis(space, src)
-                        shutil.copy(raw, 'raw.glb')
-                        subprocess.run(['node', 'factory/lighten.mjs', 'raw.glb', f'guests3d/{key}.glb', '10000'], check=True)
-                        item.update(ok=True, space=space)
-                        print('built', key, 'with', space, flush=True)
-                        break
-                    except Exception as e:
-                        traceback.print_exc()
-                        errors.append(f'{space}: {str(e)[:160]}')
-                if not item['ok']:
-                    item['error'] = ' | '.join(errors)[:600]
-                    item['quota'] = any(QUOTA.search(x) for x in errors)
+                final = f'guests3d/{key}.glb'
+                if job.get('reuse') and os.path.isfile(final):
+                    shutil.copy(final, 'statue.glb')
+                    print('reusing', final, flush=True)
+                else:
+                    errors = []
+                    for space in SPACES:
+                        try:
+                            print('trying', space, flush=True)
+                            shutil.copy(trellis(space, src), 'raw.glb')
+                            item['space'] = space
+                            break
+                        except Exception as e:
+                            traceback.print_exc()
+                            errors.append(f'{space}: {str(e)[:160]}')
+                    if 'space' not in item:
+                        item['error'] = ' | '.join(errors)[:600]
+                        item['quota'] = any(QUOTA.search(x) for x in errors)
+                        raise StopIteration
+                    node('raw.glb', 'statue.glb', '10000', 'geo')
+                try:   # bones and moves; a statue is still better than nothing
+                    subprocess.run([BLENDER_PY, 'factory/rig.py', 'statue.glb', 'rigged.glb'], check=True, timeout=900)
+                    node('rigged.glb', final, '10000', 'tex')
+                    item['rigged'] = True
+                except Exception as e:
+                    traceback.print_exc()
+                    node('statue.glb', final, '10000', 'tex')
+                    item.update(rigged=False, rig_error=str(e)[:200])
+                item['ok'] = True
+                print('built', final, 'rigged' if item['rigged'] else 'as a statue', flush=True)
+            except StopIteration:
+                pass
             except Exception as e:
                 traceback.print_exc()
                 item['error'] = str(e)[:300]
