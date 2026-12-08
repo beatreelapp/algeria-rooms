@@ -12,7 +12,7 @@ import glob, json, os, re, traceback
 import numpy as np
 from PIL import Image, ImageFilter
 
-OUT_W = 512          # width of the depth map; the game bends the wall every 10 cm, so this is plenty
+OUT_W = 1024         # width of the depth map: doors, windows and roof edges come out sharp
 SKY = (196, 184, 160)  # a transparent sky is shown to the model as plain dusty colour
 
 
@@ -21,6 +21,10 @@ def load_estimator():
         return lambda rgb: np.asarray(rgb.convert('L'), dtype=np.float32)
     from transformers import pipeline
     pipe = pipeline('depth-estimation', model='depth-anything/Depth-Anything-V2-Small-hf', device='cpu')
+    try:   # look at the picture bigger than the usual 518 px, for finer detail
+        pipe.image_processor.size = {'height': 770, 'width': 770}
+    except Exception:
+        pass
     return lambda rgb: np.asarray(pipe(rgb)['depth'], dtype=np.float32)
 
 

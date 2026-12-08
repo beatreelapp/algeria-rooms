@@ -424,7 +424,7 @@ function paintRoom(r) {   // the far wall glows; the other walls carry the same 
 }
 
 // ---------- 3D walls: the wall factory's depth map (white = near) bends a wall towards you; around a door the wall stays flat ----------
-const RSTEP = 0.1;   // the wall can bend every 10 cm
+const RSTEP = 0.06;   // the wall can bend every 6 cm
 function gridWallGeo(x0, x1, doorX, H) {   // like wallGeo (same frame, same uv in metres), but a fine grid that can bend
   const xs = [], ys = [], nx = Math.ceil((x1 - x0) / RSTEP), ny = Math.ceil(H / RSTEP);
   for (let i = 0; i <= nx; i++) xs.push(x0 + (x1 - x0) * i / nx);
@@ -450,6 +450,17 @@ function setMuralGeo(r, grid) {
   m.geometry.dispose(); m.geometry = grid ? new THREE.PlaneGeometry(r.w, r.h, Math.ceil(r.w / RSTEP), Math.ceil(r.h / RSTEP)) : new THREE.PlaneGeometry(r.w, r.h);
   if (grid) { m.geometry.computeBoundingSphere(); m.geometry.boundingSphere.radius += 1.6; } m.userData.grid = grid;
 }
+function normalFromDepth(d) {   // which way each bit of the bent wall faces, so the light from above brightens ledges and shades what is under them
+  if (d._normalC) return d._normalC;
+  const w = d.width, h = d.height, src = d.getContext('2d').getImageData(0, 0, w, h).data, c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d'), out = g.createImageData(w, h), o = out.data, H = (x, y) => src[(Math.min(h - 1, Math.max(0, y)) * w + Math.min(w - 1, Math.max(0, x))) * 4] / 255, K = w / 40;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const nx = -(H(x + 1, y) - H(x - 1, y)) * K, ny = (H(x, y + 1) - H(x, y - 1)) * K, l = Math.hypot(nx, ny, 1), i = (y * w + x) * 4;
+    o[i] = (nx / l * 0.5 + 0.5) * 255; o[i + 1] = (ny / l * 0.5 + 0.5) * 255; o[i + 2] = (1 / l * 0.5 + 0.5) * 255; o[i + 3] = 255;
+  }
+  g.putImageData(out, 0, 0); return (d._normalC = c);
+}
+const normalStrength = () => Math.min(2.2, G.relief * 2.2);
 function reliefTex(c, map) { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.NoColorSpace; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.wrapS = map.wrapS; t.wrapT = map.wrapT; return t; }
 function addRelief(mat, depthC, doorX, x0, x1) {   // the vertices move towards you by depth × the chosen height; a strip around a door and the wall's two ends stay flat
   const u = { reliefMap: { value: reliefTex(depthC, mat.map) }, reliefD: { value: G.relief }, reliefT: { value: mat.map.matrix }, reliefDoor: { value: doorX === null ? 1e5 : doorX }, reliefX: { value: new THREE.Vector2(x0, x1) } };
@@ -469,8 +480,9 @@ function clearRelief(mat) {
 function syncRelief(mat) {   // the depth map repeats along a long wall exactly like its picture
   const u = mat && mat.userData.relief, t = mat && mat.map; if (!u || !t) return;
   const d = u.reliefMap.value; if (d.wrapS !== t.wrapS || d.wrapT !== t.wrapT) { d.wrapS = t.wrapS; d.wrapT = t.wrapT; d.needsUpdate = true; }
+  const n = mat.normalMap; if (n) { n.repeat.copy(t.repeat); n.offset.copy(t.offset); if (n.wrapS !== t.wrapS || n.wrapT !== t.wrapT) { n.wrapS = t.wrapS; n.wrapT = t.wrapT; n.needsUpdate = true; } }
 }
-function dropWallMat(mat) { if (mat.map) mat.map.dispose(); clearRelief(mat); if (mat.userData.flat) mat.userData.flat.dispose(); mat.dispose(); }
+function dropWallMat(mat) { if (mat.map) mat.map.dispose(); if (mat.normalMap) mat.normalMap.dispose(); clearRelief(mat); if (mat.userData.flat) mat.userData.flat.dispose(); mat.dispose(); }
 function applyRelief(r) {   // walls whose picture has a depth map bend; the door leaves keep a flat copy of the wall, so a closed door still hides in it
   r.hasRelief = false;
   const ms = r.muralSrc; if (r.muralMat) clearRelief(r.muralMat);
@@ -480,12 +492,14 @@ function applyRelief(r) {   // walls whose picture has a depth map bend; the doo
     const m = r.walls[side], src = r.src[side] || r.src.front;
     if (!src || !src._depthC || m.material === r.plaster) continue;
     const flat = m.material, mat = flat.clone(); mat.userData = { flat };
-    const [x0, x1, doorX] = r.wallArgs[side]; addRelief(mat, src._depthC, doorX, x0, x1); m.material = mat; r.hasRelief = true;
+    const [x0, x1, doorX] = r.wallArgs[side]; addRelief(mat, src._depthC, doorX, x0, x1);
+    const nt = new THREE.CanvasTexture(normalFromDepth(src._depthC)); nt.colorSpace = THREE.NoColorSpace; mat.normalMap = nt; mat.normalScale.set(normalStrength(), normalStrength()); syncRelief(mat);
+    m.material = mat; r.hasRelief = true;
   }
 }
 function setRelief(v) {   // how far the near things come out of the wall, in metres
   G.relief = v;
-  for (const r of rooms) { if (!r.walls) continue; for (const m of [r.muralMat, r.walls.left.material, r.walls.right.material, r.walls.back.material]) if (m && m.userData.relief) m.userData.relief.reliefD.value = v; }
+  for (const r of rooms) { if (!r.walls) continue; for (const m of [r.muralMat, r.walls.left.material, r.walls.right.material, r.walls.back.material]) if (m && m.userData.relief) { m.userData.relief.reliefD.value = v; if (m.normalMap) m.normalScale.set(normalStrength(), normalStrength()); } }
 }
 const reliefPad = r => r.hasRelief ? Math.min(0.5, G.relief * 0.7) : 0;   // you and the guests keep clear of a wall that comes out
 const depthCache = new Map();
@@ -669,7 +683,7 @@ async function loadWalls(k) {
   const r = rooms[k], x = R[k]; r.wallOff = x.wallOff;
   const front = await picOf(x.wall, DEFAULT_WALLS[k], 2048);
   r.src = { front: prepPic(front && front.c), left: null, right: null, back: null }; r.wallUrl = front ? front.url : '';
-  r.keys = { front: x.wall ? x.wall.h : DEFAULT_WALLS[k] ? 'walls-' + k : null };   // a picture's name at the wall factory
+  r.keys = { front: x.wall ? x.wall.h : DEFAULT_WALLS[k] ? 'walls2-' + k : null };   // walls2-: the finer depth maps   // a picture's name at the wall factory
   for (const side of ['left', 'right', 'back']) { const p = x[side] ? await picOf(x[side], null, 2048) : null; r.src[side] = prepPic(p && p.c); r.keys[side] = x[side] ? x[side].h : null; }
   for (const side of ['front', 'left', 'right', 'back']) { const sc = r.src[side]; if (sc) sc._depthC = fitDepth(await getDepth(r.keys[side]), sc); }
   const more = [];   // more street pictures: the walls without a picture of their own show them one after another instead of repeating one picture
@@ -1514,7 +1528,7 @@ const bui = { box: $('#build'), title: $('#bTitle'), bar: $('#bBar'), step: $('#
 const mmss = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 function buildItems(k) {   // every picture of this city: your own ones, or the built-in one
   const x = R[k], items = [];
-  if (x.wall) items.push({ key: x.wall.h, ref: x.wall }); else if (DEFAULT_WALLS[k]) items.push({ key: 'walls-' + k, src: DEFAULT_WALLS[k] });
+  if (x.wall) items.push({ key: x.wall.h, ref: x.wall }); else if (DEFAULT_WALLS[k]) items.push({ key: 'walls2-' + k, src: DEFAULT_WALLS[k] });
   for (const q of [x.left, x.right, x.back, ...(x.more || [])]) if (q) items.push({ key: q.h, ref: q });
   return items.filter((it, i, a) => a.findIndex(o => o.key === it.key) === i);
 }
@@ -1733,7 +1747,7 @@ function readRoomCfg(x) {   // also reads settings saved by the older version (o
   if (typeof x.cityVol === 'number') t.cityVol = x.cityVol;
   if (Array.isArray(x.more)) t.more = x.more.filter(q => q && q.h).slice(0, 5);
   if (typeof x.wallOff === 'number') t.wallOff = x.wallOff;
-  if (Array.isArray(x.guests)) { t.guests = x.guests.slice(0, MAXG).map(g => ({ img: (g && g.img) || null, snd: (g && g.snd) || null, model: g && g.model === false ? false : (g && g.model && g.model.path !== 'guests/robot.glb' && g.model) || null,   // the test robot is gone turn: (g && +g.turn) || 0, style: (g && g.style) || null, icon: !(g && g.icon === false) })); t.count = Math.max(1, Math.min(MAXG, +x.count || 1)); }
+  if (Array.isArray(x.guests)) { t.guests = x.guests.slice(0, MAXG).map(g => ({ img: (g && g.img) || null, snd: (g && g.snd) || null, model: g && g.model === false ? false : (g && g.model && g.model.path !== 'guests/robot.glb' && g.model) || null, turn: (g && +g.turn) || 0, style: (g && g.style) || null, icon: !(g && g.icon === false) })); t.count = Math.max(1, Math.min(MAXG, +x.count || 1)); }
   else if (x.guest || x.snd) t.guests = [{ img: x.guest || null, snd: x.snd || null }];
   while (t.guests.length < t.count) t.guests.push({ img: null, snd: null });
   return t;
