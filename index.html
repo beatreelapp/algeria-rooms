@@ -294,17 +294,17 @@ function drawPlate(g, w, h, text) {
 }
 
 const lam = o => new THREE.MeshLambertMaterial(o);
-const HAZE = hazeSky(), SUN = picTex(sunGlow());
+const HAZE = hazeSky();
 const floorMat = lam({ map: makeTex(256, 256, floorWood, 1 / 1.6, 1 / 1.6) });
 const ceilMat = lam({ color: 0x5e574e });
 const frameMat = lam({ color: 0x3a271a }), darkWood = lam({ color: 0x3b2a1e });
 const edgeMat = new THREE.MeshBasicMaterial({ color: 0x0b0907 }), slitMat = new THREE.MeshBasicMaterial({ color: 0xffe2a8 });
 const DUST = 0xdcc7a3;   // the colour of the dust in the air, as low over the street as the far end of the sky
-function hazeSky() {   // a dusty sky: dark warm above you, pale and bright towards the sun at the end of the street
+function hazeSky() {   // a dusty sky: pale towards the end of the street, and the sun glowing through the dust in the middle, above you
   const c = document.createElement('canvas'); c.width = 512; c.height = 1024; const g = c.getContext('2d');
   const gr = g.createLinearGradient(0, 1024, 0, 0); gr.addColorStop(0, '#f4e3c0'); gr.addColorStop(0.35, '#e2c89c'); gr.addColorStop(1, '#a88f6e');
   g.fillStyle = gr; g.fillRect(0, 0, 512, 1024);
-  const sun = g.createRadialGradient(256, 1010, 0, 256, 1010, 560); sun.addColorStop(0, 'rgba(255,251,238,1)'); sun.addColorStop(0.14, 'rgba(255,241,208,.85)'); sun.addColorStop(1, 'rgba(255,230,190,0)');
+  const sun = g.createRadialGradient(256, 512, 0, 256, 512, 330); sun.addColorStop(0, 'rgba(255,253,244,1)'); sun.addColorStop(0.07, 'rgba(255,250,236,1)'); sun.addColorStop(0.16, 'rgba(255,240,206,.8)'); sun.addColorStop(1, 'rgba(255,230,190,0)');
   g.fillStyle = sun; g.fillRect(0, 0, 512, 1024);
   for (let i = 0; i < 40; i++) { const x = rnd(0, 512), y = rnd(0, 1024), r = rnd(60, 180), d = g.createRadialGradient(x, y, 0, x, y, r); d.addColorStop(0, Math.random() < 0.5 ? 'rgba(120,95,60,.04)' : 'rgba(255,240,210,.07)'); d.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = d; g.fillRect(x - r, y - r, 2 * r, 2 * r); }
   return c;
@@ -372,11 +372,9 @@ function buildRoom(r) {
   r.floorMat = BACK ? lam({ map: makeTex(256, 256, backroomsCarpet, 1 / 1.5, 1 / 1.5) }) : r.k <= N ? lam({ color: 0x5a5a5a }) : floorMat;
   add(rectGeo(-r.w / 2, 0, r.w / 2, r.d), r.floorMat, 0, 0, 0, g).rotation.x = -Math.PI / 2;
   const CITY_ROOM = r.k >= 1 && r.k <= N;
-  if (CITY_ROOM) {   // the cities have a dusty sky, not a ceiling, and a sun glowing at the end of the street
+  if (CITY_ROOM) {   // the cities have a dusty sky, not a ceiling; the sun is in the middle of it
     const t = picTex(HAZE); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.repeat.set(1 / r.w, 1 / r.d); t.offset.set(0.5, 1);
     r.skyMat = new THREE.MeshBasicMaterial({ map: t, fog: false, toneMapped: false });
-    const sun = new THREE.Sprite(new THREE.SpriteMaterial({ map: SUN, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, toneMapped: false, transparent: true, opacity: 0.8 }));
-    const S = toWorld(r, 0, -r.d + 0.6); sun.position.set(S.x, r.h - 0.3, S.z); sun.scale.set(r.w * 0.85, r.w * 0.85, 1); world.add(sun);
   }
   add(rectGeo(-r.w / 2, -r.d, r.w / 2, 0), BACK ? glow(makeTex(256, 256, ceilingTiles, 1 / 1.2, 1 / 1.2), 0.12) : CITY_ROOM ? r.skyMat : ceilMat, 0, r.h, 0, g).rotation.x = Math.PI / 2;
   r.walls = {}; r.wallInfo = {};
