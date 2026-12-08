@@ -213,11 +213,11 @@ const camera = new THREE.PerspectiveCamera(72, 1, 0.05, 160); camera.rotation.or
 
 // ---------- the trip: room 0 = start, rooms 1..10 = cities, room 11 = the desert ----------
 const N = 10, MAXG = 5, MAX_REC = 180, DW = 1.1, DH = 2.65, DOOR_OPEN = 1.55;   // the door matches door.jpg (tall Casbah door)
-const CITY = ['الجزائر العاصمة', 'تيبازة', 'وهران', 'تلمسان', 'تيزي وزو', 'قسنطينة', 'المسيلة', 'باتنة', 'غرداية', 'تمنراست'];
+const CITY = ['الجزائر العاصمة', 'وهران', 'تيبازة', 'تلمسان', 'تيزي وزو', 'قسنطينة', 'المسيلة', 'باتنة', 'غرداية', 'تمنراست'];
 let names = ['البداية', ...CITY, 'الصحراء'];
 const WID = [8, 8, 8.5, 7.5, 9, 8, 8.5, 7.5, 9, 8, 8.5, 7];
 const DEP = [8, 18, 20, 18, 20, 18, 20, 18, 20, 18, 20, 7];
-const DEFAULT_WALLS = { 1: 'walls/1.jpg' };          // built-in city pictures; your own picture replaces them
+const DEFAULT_WALLS = { 1: 'walls/1.jpg', 2: 'walls/2.webp' };          // built-in city pictures; your own picture replaces them
 const DEFAULT_GUESTS = { 1: ['guests/1-1.webp'] };   // built-in guests, by city and place in line
 const PAL = [['#3a3a42', '#303038'], ['#dfe3e8', '#cdd6e0'], ['#c9b48f', '#b8a27c'], ['#c98a4b', '#b67a3e'], ['#2f5a46', '#264a3a'], ['#8a8a3a', '#77772f'],
   ['#6b2f35', '#57252a'], ['#b5794a', '#9e683f'], ['#7d7266', '#6b6157'], ['#7fa7c9', '#6f95b5'], ['#9c4a2e', '#863f27'], ['#e6d2a8', '#d8c294']];
@@ -294,7 +294,7 @@ function drawPlate(g, w, h, text) {
 }
 
 const lam = o => new THREE.MeshLambertMaterial(o);
-const HAZE = hazeSky();
+const HAZE = hazeSky(), SKYW = skyWalls();
 const floorMat = lam({ map: makeTex(256, 256, floorWood, 1 / 1.6, 1 / 1.6) });
 const ceilMat = lam({ color: 0x5e574e });
 const frameMat = lam({ color: 0x3a271a }), darkWood = lam({ color: 0x3b2a1e });
@@ -332,6 +332,29 @@ function fitPic(t, A, a, off, L = 1, x0 = 0, h = 1) {   // cover-fit a picture (
   t.wrapS = n > 1 ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; t.wrapT = THREE.ClampToEdgeWrapping;
   t.repeat.set(R / L, Ry / h); t.offset.set(O - x0 * R / L, Oy); t.needsUpdate = true;
 }
+function hasSky(c) {   // a picture whose top is mostly transparent has had its sky cut out: our sky shows above its buildings
+  if (c._sky !== undefined) return c._sky;
+  let t = 0, n = 0;
+  try { const d = c.getContext('2d').getImageData(0, 0, c.width, Math.max(1, Math.round(c.height * 0.15))).data; for (let i = 3; i < d.length; i += 28) { n++; if (d[i] < 128) t++; } } catch (e) {}
+  return (c._sky = n > 0 && t / n > 0.1);
+}
+function padTop(c) {   // a few clear rows on top, so nothing above the picture repeats its top edge
+  const p = document.createElement('canvas'), extra = Math.max(4, Math.round(c.height * 0.01)); p.width = c.width; p.height = c.height + extra;
+  p.getContext('2d').drawImage(c, 0, extra); p._sky = true; return p;
+}
+const prepPic = c => c && hasSky(c) ? padTop(c) : c;
+function skylineFit(t, L, h, a, sx, sy, x0, tile) {   // the buildings stand on the street (filling the wall, or repeating along a long wall); above them is our sky
+  const Hs = tile ? 0.82 * h : Math.max(L / a, 0.82 * h), Ws = Hs * a, xs = tile ? x0 : x0 + (L - Ws) / 2;
+  t.wrapS = tile ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; t.wrapT = THREE.ClampToEdgeWrapping;
+  t.repeat.set(sx / Ws, sy / Hs); t.offset.set(-xs / Ws, 0); t.needsUpdate = true;
+}
+function skyWalls() {   // the sky behind the walls: its top matches the sky above, and it gets paler down to the horizon
+  const col = HAZE.getContext('2d').getImageData(0, 0, 1, HAZE.height).data, at = f => { const y = Math.round(f * (HAZE.height - 1)) * 4; return `rgb(${col[y]},${col[y + 1]},${col[y + 2]})`; };
+  const make = (w, top) => { const c = document.createElement('canvas'); c.width = w; c.height = 128; const g = c.getContext('2d');
+    for (let x = 0; x < w; x++) { const gr = g.createLinearGradient(0, 0, 0, 128); gr.addColorStop(0, top(w > 1 ? x / (w - 1) : 0)); gr.addColorStop(1, '#efdcb6'); g.fillStyle = gr; g.fillRect(x, 0, 1, 128); }
+    return c; };
+  return { side: make(256, at), front: make(4, () => at(1)), back: make(4, () => at(0)) };   // the sky picture runs from above the entrance (0) to the far end (1)
+}
 function muralPlaceholder(r) {
   const c = document.createElement('canvas'); c.width = 1024; c.height = Math.round(1024 * r.h / r.w); const g = c.getContext('2d'), w = c.width, h = c.height;
   if (r.k === 11) {
@@ -344,12 +367,15 @@ function muralPlaceholder(r) {
   }
   return c;   // no writing in the rooms
 }
-function setMural(r, source) { if (!r.muralMat) return; const t = picTex(source); if (r.muralMat.map) r.muralMat.map.dispose(); r.muralMat.map = t; r.muralMat.needsUpdate = true; r.muralSrc = source; fitMural(r); }
+function setMural(r, source) { if (!r.muralMat) return; const t = picTex(source); if (r.muralMat.map) r.muralMat.map.dispose(); r.muralMat.map = t; r.muralMat.alphaTest = source._sky ? 0.4 : 0; r.muralMat.needsUpdate = true; r.muralSrc = source; fitMural(r); }
 function fitMural(r) {
-  const t = r.muralMat && r.muralMat.map; if (t) fitPic(t, r.w / r.h, r.muralSrc.width / r.muralSrc.height, r.wallOff);
+  const t = r.muralMat && r.muralMat.map, ms = r.muralSrc;
+  if (t) { if (ms._sky) skylineFit(t, r.w, r.h, ms.width / ms.height, r.w, r.h, 0, false); else fitPic(t, r.w / r.h, ms.width / ms.height, r.wallOff); }
   for (const side of ['left', 'right', 'back']) {
     const m = r.walls[side], src = r.src[side] || r.src.front; if (!src || m.material === r.plaster) continue;
-    const wi = r.wallInfo[side]; fitPic(m.material.map, wi.L / r.h, src.width / src.height, r.wallOff, wi.L, wi.x0, r.h);
+    const wi = r.wallInfo[side];
+    if (src._sky) skylineFit(m.material.map, wi.L, r.h, src.width / src.height, 1, 1, wi.x0, side !== 'back');
+    else fitPic(m.material.map, wi.L / r.h, src.width / src.height, r.wallOff, wi.L, wi.x0, r.h);
   }
 }
 function paintRoom(r) {   // the far wall glows; the other walls carry the same picture but take the room's light
@@ -358,7 +384,7 @@ function paintRoom(r) {   // the far wall glows; the other walls carry the same 
     const m = r.walls[side], src = r.src[side] || r.src.front;
     if (m.material !== r.plaster) { m.material.map.dispose(); m.material.dispose(); }
     if (!src) { m.material = r.plaster; continue; }
-    const t = picTex(src); m.material = lam({ map: t, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.3 });
+    const t = picTex(src); m.material = lam({ map: t, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.3, alphaTest: src._sky ? 0.4 : 0 });
   }
   fitMural(r); refreshDoorMats();
 }
@@ -385,6 +411,15 @@ function buildRoom(r) {
     const geo = side < 0 ? wallGeo(0, r.d, door ? -r.ez : null, r.h) : wallGeo(-r.d, 0, door ? r.ez : null, r.h);
     r.walls[key] = add(geo, r.plaster, side * r.w / 2, 0, 0, g); r.walls[key].rotation.y = -side * Math.PI / 2;
     r.wallInfo[key] = { x0: side < 0 ? 0 : -r.d, L: r.d };
+  }
+  if (CITY_ROOM) {   // sky behind the walls, seen wherever a picture has no sky of its own
+    const sm = (c, rx, ry) => { const t = picTex(c); t.repeat.set(rx, ry); return new THREE.MeshBasicMaterial({ map: t, fog: false, toneMapped: false }); };
+    add(new THREE.PlaneGeometry(r.w, r.h), sm(SKYW.front, 1, 1), 0, r.h / 2, -r.d - 0.05, g);
+    const bb = add(wallGeo(-r.w / 2, r.w / 2, r.k ? -r.ex : null, r.h), sm(SKYW.back, 1, 1 / r.h), 0, 0, 0.05, g); bb.rotation.y = Math.PI;
+    for (const side of [-1, 1]) {
+      const door = side === r.s, geo = side < 0 ? wallGeo(0, r.d, door ? -r.ez : null, r.h) : wallGeo(-r.d, 0, door ? r.ez : null, r.h);
+      const m = add(geo, sm(SKYW.side, side < 0 ? 1 / r.d : -1 / r.d, 1 / r.h), side * (r.w / 2 + 0.05), 0, 0, g); m.rotation.y = -side * Math.PI / 2;
+    }
   }
   r.lamps = []; r.bulbs = [];
   if (BACK) {   // a plain far wall, and buzzing light panels in the ceiling
@@ -489,8 +524,8 @@ function decodeRef(ref, blob) {
 async function loadWalls(k) {
   const r = rooms[k], x = R[k]; r.wallOff = x.wallOff;
   const front = await picOf(x.wall, DEFAULT_WALLS[k], 2048);
-  r.src = { front: front && front.c, left: null, right: null, back: null }; r.wallUrl = front ? front.url : '';
-  for (const side of ['left', 'right', 'back']) { const p = x[side] ? await picOf(x[side], null, 2048) : null; r.src[side] = p && p.c; }
+  r.src = { front: prepPic(front && front.c), left: null, right: null, back: null }; r.wallUrl = front ? front.url : '';
+  for (const side of ['left', 'right', 'back']) { const p = x[side] ? await picOf(x[side], null, 2048) : null; r.src[side] = prepPic(p && p.c); }
   paintRoom(r);
 }
 function redrawNames() { for (const d of doors) if (d) d.redraw(); }
@@ -1208,6 +1243,7 @@ async function restore() {
   const c = await idb.get('cfg');
   if (c) {
     if (Array.isArray(c.names)) c.names.forEach((v, k) => { if (k >= 1 && k <= N && v) names[k] = v; });
+    if (names[2] === 'تيبازة' && names[3] === 'وهران') { names[2] = 'وهران'; names[3] = 'تيبازة'; }   // Oran is now the second city
     if (Array.isArray(c.R)) c.R.forEach((x, k) => { if (k >= 1 && k <= N) R[k] = readRoomCfg(x); });
     G.size = +c.size || 2.2; G.speed = +c.pace || 0.5; G.autoTrim = c.autoTrim !== false; setJoySide(!!c.joyRight); cfg.takes = c.takes || [];
     G.music = c.music || null; G.musicVol = typeof c.musicVol === 'number' ? c.musicVol : 0.5;
