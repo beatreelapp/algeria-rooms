@@ -799,7 +799,7 @@ function dropModel(c) {
   M.holder.traverse(o => { if (o.isMesh) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.dispose()); });   // the shapes and pictures stay cached for the next guest
 }
 const STYLES = { auto: 'تلقائية (يمشي أو يجري حسب سرعته)', zombie: 'زومبي', walk: 'مشي', run: 'جري', crouch: 'متسلل منحني', dance: 'يرقص وهو يطاردك' };
-const DEFAULT_STYLES = { 3: ['zombie'] };
+const DEFAULT_STYLES = { 3: ['walk'] };   // walking keeps the head up, so the face shows
 const guestStyle = c => { const s = (R[c.k].guests[c.j] || {}).style; return STYLES[s] ? s : (DEFAULT_STYLES[c.k] || [])[c.j] || 'auto'; };
 function moveSet(M, st) {   // the moves for one style, found by their names (Quaternius names first, then any similar name)
   if (M.sets[st]) return M.sets[st];
