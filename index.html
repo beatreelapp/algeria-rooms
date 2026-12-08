@@ -289,6 +289,20 @@ function drawPlate(g, w, h, text) {
 
 const lam = o => new THREE.MeshLambertMaterial(o);
 const HAZE = hazeSky(), SKYW = skyWalls();
+function exitSign() {   // the green emergency-exit sign: a figure running to a door, no words
+  const c = document.createElement('canvas'); c.width = 256; c.height = 128; const g = c.getContext('2d');
+  g.fillStyle = '#0b8a3e'; rrect(g, 0, 0, 256, 128, 10); g.fill();
+  g.strokeStyle = '#e8fff0'; g.lineWidth = 4; rrect(g, 6, 6, 244, 116, 8); g.stroke();
+  g.fillStyle = '#fff'; g.fillRect(166, 20, 56, 90); g.fillStyle = '#0b8a3e'; g.fillRect(175, 29, 38, 81);   // the door
+  g.fillStyle = '#fff'; g.strokeStyle = '#fff'; g.lineCap = 'round'; g.lineJoin = 'round';
+  g.beginPath(); g.arc(114, 30, 11, 0, 7); g.fill();   // the runner, leaning towards the door
+  g.lineWidth = 13;
+  const line = pts => { g.beginPath(); g.moveTo(pts[0][0], pts[0][1]); for (const q of pts.slice(1)) g.lineTo(q[0], q[1]); g.stroke(); };
+  line([[107, 47], [96, 75]]); line([[105, 51], [126, 60], [140, 51]]); line([[103, 51], [86, 59], [74, 71]]);
+  line([[96, 75], [115, 87], [120, 107]]); line([[96, 75], [81, 93], [62, 97]]);
+  return c;
+}
+const EXIT_MAT = new THREE.MeshBasicMaterial({ map: picTex(exitSign()), fog: false, toneMapped: false });
 const floorMat = lam({ map: makeTex(256, 256, floorWood, 1 / 1.6, 1 / 1.6) });
 const ceilMat = lam({ color: 0x5e574e });
 const frameMat = lam({ color: 0x3a271a }), darkWood = lam({ color: 0x3b2a1e });
@@ -415,6 +429,11 @@ function buildRoom(r) {
       const m = add(geo, sm(SKYW.side, side < 0 ? 1 / r.d : -1 / r.d, 1 / r.h), side * (r.w / 2 + 0.05), 0, 0, g); m.rotation.y = -side * Math.PI / 2;
     }
   }
+  if (r.k < 11) {   // the green exit sign above the next door, with a soft green glow, so the hidden door is easy to find
+    const sy = Math.min(DH + 0.45, r.h - 0.2), sign = add(new THREE.PlaneGeometry(0.62, 0.31), EXIT_MAT, r.s * (r.w / 2 - 0.015), sy, r.ez, g);
+    sign.rotation.y = -r.s * Math.PI / 2;
+    const D = toWorld(r, r.s * (r.w / 2 - 0.5), r.ez); r.doorLamp = new THREE.Vector3(D.x, sy, D.z);
+  }
   r.lamps = []; r.bulbs = [];
   if (BACK) {   // a plain far wall, and buzzing light panels in the ceiling
     add(wallGeo(-r.w / 2, r.w / 2, null, r.h), r.plaster, 0, 0, -r.d, g); r.muralMat = null;
@@ -434,10 +453,6 @@ function buildRoom(r) {
     }
     const L = toWorld(r, 0, lz + 0.8); r.lamps.push(new THREE.Vector3(L.x, BY - 0.16, L.z));
   }
-  if (r.k < 11) {   // a small lamp above the next door, so it is easy to find and looks good on video
-    add(new THREE.BoxGeometry(0.07, 0.09, 0.42), new THREE.MeshBasicMaterial({ color: 0xffe2a8 }), r.s * (r.w / 2 - 0.06), DH + 0.66, r.ez, g);
-    const D = toWorld(r, r.s * (r.w / 2 - 0.55), r.ez); r.doorLamp = new THREE.Vector3(D.x, DH + 0.55, D.z);
-  }
   paintRoom(r);
 }
 rooms.forEach(buildRoom);
@@ -454,7 +469,7 @@ streetReady.then(t => {   // the street spans the width of each city room and re
 // ---------- doors: hidden in the wall, known by their dark edges and the light under them ----------
 function buildDoor(k) {
   const r = rooms[k], p = rooms[k - 1], P = toWorld(r, r.ex, 0), g = new THREE.Group(); g.position.set(P.x, 0, P.z); g.rotation.y = r.yaw; world.add(g);
-  const E = 0.03;   // thin dark edges around the opening
+  const E = 0.06;   // dark edges around the opening, wide enough to see the door from far
   add(new THREE.BoxGeometry(E, DH + E, 0.1), edgeMat, -DW / 2 - E / 2, (DH + E) / 2, 0, g);
   add(new THREE.BoxGeometry(E, DH + E, 0.1), edgeMat, DW / 2 + E / 2, (DH + E) / 2, 0, g);
   add(new THREE.BoxGeometry(DW + 2 * E, E, 0.1), edgeMat, 0, DH + E / 2, 0, g);
@@ -479,7 +494,7 @@ refreshDoorMats();
 // ---------- light ----------
 scene.add(new THREE.HemisphereLight(0xe8d6b4, 0x4a3c2a, 0.6));
 const bulbs = [0, 1, 2, 3].map(() => { const l = new THREE.PointLight(0xffd59a, 9, 15, 2); l.base = 9; scene.add(l); return l; });
-const doorLight = new THREE.PointLight(0xffc77a, 4.5, 6, 2); scene.add(doorLight);
+const doorLight = new THREE.PointLight(0x6cff9a, 3.5, 5, 2); scene.add(doorLight);   // green, from the exit sign
 function updateLights(pr) {   // the lamps of this room and the next one; the small lamp above this room's exit
   const spots = []; for (const k of [pr, pr + 1]) if (rooms[k]) for (const p of rooms[k].lamps) spots.push([p, k === 11 ? 20 : 9]);
   bulbs.forEach((b, i) => { if (spots[i]) { b.position.copy(spots[i][0]); b.base = spots[i][1]; } else b.base = 0; });
