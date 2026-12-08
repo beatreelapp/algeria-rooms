@@ -105,6 +105,7 @@
        - للضحك: Dance_Loop، Crouch_Fwd_Loop (يمشي منحنيًا)، Punch_Jab.
      - ✅ والمكتبة الثانية: factory/anims/UAL2_Standard.glb (CC0، بلا root motion، الهيكل نفسه، 43 حركة):
        - Zombie_Walk_Fwd_Loop (مشية زومبي)، Zombie_Idle_Loop، Zombie_Scratch، Idle_No_Loop (يهز رأسه: لا)، Idle_TalkingPhone_Loop (يتكلم في الهاتف)، Idle_FoldArms_Loop، Slide_Loop (ينزلق)، Yes.
+     - ضيف الجلفة الأول صار شخصيته (guests/3-1.webp، وضعية T). أرسل Claude طلبًا للمصنع ليصنع مجسّمه: guests3d/guest-3-0.glb، واللعبة تستعمله وحدها حين يجهز (DEFAULT_MODELS). زر «إزالة» يرجعه صورة.
      4. المصنع: العظام (UniRig وبدائله).
      5. المصنع: يركّب الحركات ويخفف ويضع الضيف؛ زر «اجعله ثلاثي الأبعاد» بجانب صورة كل ضيف، مع شاشة الانتظار.
      6. البدائل وإعادة المحاولة غدًا.
