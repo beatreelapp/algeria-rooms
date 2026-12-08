@@ -52,7 +52,8 @@ def depth_map(estimate, path):
 def main():
     os.makedirs('depth', exist_ok=True)
     os.makedirs('factory/done', exist_ok=True)
-    jobs = [p for p in sorted(glob.glob('factory/jobs/*.json')) if not os.path.exists('factory/done/' + os.path.basename(p))]
+    jobs = [p for p in sorted(glob.glob('factory/jobs/*.json')) if not os.path.exists('factory/done/' + os.path.basename(p))
+            and json.load(open(p, encoding='utf-8')).get('kind', 'walls') == 'walls']   # guests have their own worker
     if not jobs:
         print('nothing to build')
         return
