@@ -1270,7 +1270,7 @@ function guestBlock(j) {
   return `<div class="gb" data-j="${j}">
     <h5>الضيف ${j + 1}</h5>
     <div class="row"><img class="thg" alt=""><label class="btn file">صورة الضيف<input type="file" accept="image/*" data-k="img"></label><button class="btn" data-a="delimg">إزالة</button></div>
-    <div class="row"><label class="btn file">مجسّم 3D (GLB)<input type="file" accept=".glb" data-k="model"></label><button class="btn" data-a="robot">جرّب روبوتًا</button><button class="btn" data-a="delmodel">إزالة</button><span class="note md"></span></div>
+    <div class="row"><label class="btn file">مجسّم 3D (GLB)<input type="file" accept=".glb" data-k="model"></label><button class="btn" data-a="delmodel">إزالة</button><span class="note md"></span></div>
     <div class="row"><button class="btn pri" data-a="make3d">اجعله ثلاثي الأبعاد من صورته</button><button class="btn" data-a="turn">أدِره ↻</button></div>
     <div class="row"><span>حركته:</span><select class="txt" data-k="style" aria-label="حركة الضيف ${j + 1}" style="flex:1">${Object.entries(STYLES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
     <label class="chk"><input type="checkbox" data-k="icon">أظهر 🔊 فوق رأسه</label>
@@ -1391,7 +1391,6 @@ P.list.addEventListener('click', e => {
   else if (a === 'delwall' || a.startsWith('del-')) { R[n][a === 'delwall' ? 'wall' : a.slice(4)] = null; saveCfg(); loadWalls(n).then(() => rowUI(n)); }
   else if (a === 'make3d') startBuild(n, j);
   else if (a === 'turn') { const g = R[n].guests[j]; if (!g.model) { toast('لا يوجد مجسّم لهذا الضيف بعد.', 2500); return; } g.turn = ((g.turn || 0) + 1) % 4; saveCfg(); toast('أدرته ربع دورة.', 1500); }
-  else if (a === 'robot') { R[n].guests[j].model = { path: 'guests/robot.glb', name: 'روبوت' }; saveCfg(); rowUI(n); loadChaserModel(c).then(() => rowUI(n)); }
   else if (a === 'delmodel') { R[n].guests[j].model = false; saveCfg(); dropModel(c); rowUI(n); }
   else if (a === 'delimg') { R[n].guests[j].img = null; saveCfg(); loadChaserLook(c).then(() => rowUI(n)); }
   else if (a === 'delsnd') { stopPreview(); R[n].guests[j].snd = null; loadChaserSound(c); saveCfg(); rowUI(n); }
@@ -1734,7 +1733,7 @@ function readRoomCfg(x) {   // also reads settings saved by the older version (o
   if (typeof x.cityVol === 'number') t.cityVol = x.cityVol;
   if (Array.isArray(x.more)) t.more = x.more.filter(q => q && q.h).slice(0, 5);
   if (typeof x.wallOff === 'number') t.wallOff = x.wallOff;
-  if (Array.isArray(x.guests)) { t.guests = x.guests.slice(0, MAXG).map(g => ({ img: (g && g.img) || null, snd: (g && g.snd) || null, model: g && g.model === false ? false : (g && g.model) || null, turn: (g && +g.turn) || 0, style: (g && g.style) || null, icon: !(g && g.icon === false) })); t.count = Math.max(1, Math.min(MAXG, +x.count || 1)); }
+  if (Array.isArray(x.guests)) { t.guests = x.guests.slice(0, MAXG).map(g => ({ img: (g && g.img) || null, snd: (g && g.snd) || null, model: g && g.model === false ? false : (g && g.model && g.model.path !== 'guests/robot.glb' && g.model) || null,   // the test robot is gone turn: (g && +g.turn) || 0, style: (g && g.style) || null, icon: !(g && g.icon === false) })); t.count = Math.max(1, Math.min(MAXG, +x.count || 1)); }
   else if (x.guest || x.snd) t.guests = [{ img: x.guest || null, snd: x.snd || null }];
   while (t.guests.length < t.count) t.guests.push({ img: null, snd: null });
   return t;
