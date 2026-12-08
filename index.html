@@ -47,11 +47,11 @@ h1{font-size:clamp(46px,12vw,72px)}h2{font-size:clamp(34px,9vw,50px)}
     <p class="sub">عشر مدن، عشرة أبواب، وخلف كل باب ضيوف لا يحبون الزوار.</p>
     <div class="rules">
       <p>افتح الباب وادخل المدينة… <b>ضيوفها سيطاردونك</b>.</p>
-      <p>الباب التالي في زاوية الغرفة: افتحه و<b>أغلقه خلفك</b> لتنجو.</p>
+      <p>الباب التالي مخفي في زاوية الغرفة: امشِ إليه فينفتح، و<b>اخرج لتنجو</b>.</p>
       <p>اضغط «سجّل» حين تكون جاهزًا، والخادم يصنع لك فيديو عموديًا نظيفًا.</p>
     </div>
-    <p class="ctl touch">إصبع في دائرة المشي للركض، وإصبع في الجهة الأخرى للنظر. زر «افتح» يظهر قرب الأبواب.</p>
-    <p class="ctl desk">الأسهم أو W A S D للركض، اسحب بالفأرة للنظر، وE لفتح الأبواب وإغلاقها.</p>
+    <p class="ctl touch">إصبع في دائرة المشي للركض، وإصبع في الجهة الأخرى للنظر. الأبواب تنفتح وحدها حين تقترب منها.</p>
+    <p class="ctl desk">الأسهم أو W A S D للركض، واسحب بالفأرة للنظر. الأبواب تنفتح وحدها حين تقترب منها.</p>
     <div class="btns"><button id="go" class="go" disabled>جارٍ التحميل…</button><button id="cust" class="go sec">المدن والضيوف والتصوير</button></div>
     <p class="tag" id="hint">لكل مدينة صورة تغطي جدرانها، ومن ضيف إلى خمسة ضيوف، لكل ضيف صورته وصوته.</p>
   </div>
@@ -170,6 +170,7 @@ label.chk input{width:22px;height:22px;accent-color:var(--lamp)}
     <div class="row"><span>عصا المشي على:</span><button class="btn seg" id="joyL" aria-pressed="true">اليسار</button><button class="btn seg" id="joyR" aria-pressed="false">اليمين</button></div>
     <div class="row"><span>حجم الضيوف:</span><input id="gSize" type="range" min="1.2" max="3.6" step="0.1" value="2.2" aria-label="حجم الضيوف"><output id="oSize">2.2 م</output></div>
     <div class="row"><span>سرعة الضيوف:</span><input id="gSpeed" type="range" min="0.25" max="1.2" step="0.05" value="0.5" aria-label="سرعة الضيوف"><output id="oSpeed">50%</output></div>
+    <label class="chk"><input id="gAuto" type="checkbox" checked>أبواب تلقائية: تنفتح حين تقترب منها، وتنغلق بعد أن تبتعد</label>
     <label class="chk"><input id="gNames" type="checkbox">أظهر أسماء المدن فوق الأبواب (في اللعبة والفيديو)</label>
     <label class="chk"><input id="gTrim" type="checkbox" checked>احذف الصمت من أول الصوت وآخره تلقائيًا (تكرار بلا انقطاع)</label>
     <div class="row"><button class="btn" id="vidOn">إخفاء الأزرار (للعرض)</button></div>
@@ -222,7 +223,7 @@ const PAL = [['#3a3a42', '#303038'], ['#dfe3e8', '#cdd6e0'], ['#c9b48f', '#b8a27
 
 // each room has its own frame: origin at the middle of its entry wall, walking towards its local -z
 let REC = null;   // the take being recorded
-const rooms = [];
+const rooms = [], doors = [];   // door k leads into room k
 function toWorld(r, lx, lz) { return { x: r.ox + lx * r.c + lz * r.n, z: r.oz - lx * r.n + lz * r.c }; }
 function toLocal(r, x, z) { const dx = x - r.ox, dz = z - r.oz; return { x: r.c * dx - r.n * dz, z: r.n * dx + r.c * dz }; }
 {
@@ -295,13 +296,7 @@ const lam = o => new THREE.MeshLambertMaterial(o);
 const floorMat = lam({ map: makeTex(256, 256, floorWood, 1 / 1.6, 1 / 1.6) });
 const ceilMat = lam({ color: 0x5e574e });
 const frameMat = lam({ color: 0x3a271a }), darkWood = lam({ color: 0x3b2a1e });
-const doorTex = makeTex(128, 256, doorPanel), doorEdge = lam({ color: 0x3a2416 }), doorFace = lam({ map: doorTex }), doorFaceB = lam({ map: doorTex });
-const doorMats = [doorEdge, doorEdge, doorEdge, doorEdge, doorFace, doorFaceB];
-const doorReady = new Promise(res => new THREE.TextureLoader().load('door.jpg', t => {   // the door picture; the drawn door stays if it is missing
-  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso; doorFace.map = t; doorFace.needsUpdate = true;
-  const b = t.clone(); b.wrapS = THREE.RepeatWrapping; b.repeat.x = -1; b.offset.x = 1; b.needsUpdate = true;   // mirrored inside, so the knocker stays on the opening edge
-  doorFaceB.map = b; doorFaceB.needsUpdate = true; res(true);
-}, undefined, () => res(false)));
+const edgeMat = new THREE.MeshBasicMaterial({ color: 0x0b0907 }), slitMat = new THREE.MeshBasicMaterial({ color: 0xffe2a8 });
 const skyReady = new Promise(res => new THREE.TextureLoader().load('skies/dust.jpg', t => res(t), undefined, () => res(null)));   // the dusty sky over the cities
 const DUST = 0xccc5c0;   // the sky's own colour, also the colour of the dust in the air
 const streetReady = new Promise(res => new THREE.TextureLoader().load('floors/street.jpg', t => res(t), undefined, () => res(null)));   // the city street under your feet
@@ -350,7 +345,10 @@ function paintRoom(r) {   // the far wall glows; the other walls carry the same 
     if (!src) { m.material = r.plaster; continue; }
     const t = picTex(src); m.material = lam({ map: t, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.3 });
   }
-  fitMural(r);
+  fitMural(r); refreshDoorMats();
+}
+function refreshDoorMats() {   // each face of a door shows the wall it sits in, so a closed door disappears into its wall
+  for (const d of doors) if (d && rooms[d.k].walls && rooms[d.k - 1].walls) { d.leaf.material[4] = rooms[d.k - 1].walls[d.side].material; d.leaf.material[5] = rooms[d.k].walls.back.material; }
 }
 function buildRoom(r) {
   const g = new THREE.Group(); g.position.set(r.ox, 0, r.oz); g.rotation.y = r.yaw; world.add(g); r.g = g;
@@ -412,24 +410,30 @@ streetReady.then(t => {   // the street spans the width of each city room and re
   }
 });
 
-// ---------- doors: door k leads into room k ----------
-const doors = [];
+// ---------- doors: hidden in the wall, known by their dark edges and the light under them ----------
 function buildDoor(k) {
-  const r = rooms[k], P = toWorld(r, r.ex, 0), g = new THREE.Group(); g.position.set(P.x, 0, P.z); g.rotation.y = r.yaw; world.add(g);
-  add(new THREE.BoxGeometry(0.1, DH + 0.1, 0.22), frameMat, -DW / 2 - 0.05, (DH + 0.1) / 2, 0, g);
-  add(new THREE.BoxGeometry(0.1, DH + 0.1, 0.22), frameMat, DW / 2 + 0.05, (DH + 0.1) / 2, 0, g);
-  add(new THREE.BoxGeometry(DW + 0.2, 0.1, 0.22), frameMat, 0, DH + 0.05, 0, g);
-  const pivot = new THREE.Group(); pivot.position.set(-DW / 2, 0, -0.03); g.add(pivot);
-  add(new THREE.BoxGeometry(DW, DH, 0.05), doorMats, DW / 2, DH / 2, 0, pivot);
+  const r = rooms[k], p = rooms[k - 1], P = toWorld(r, r.ex, 0), g = new THREE.Group(); g.position.set(P.x, 0, P.z); g.rotation.y = r.yaw; world.add(g);
+  const E = 0.03;   // thin dark edges around the opening
+  add(new THREE.BoxGeometry(E, DH + E, 0.1), edgeMat, -DW / 2 - E / 2, (DH + E) / 2, 0, g);
+  add(new THREE.BoxGeometry(E, DH + E, 0.1), edgeMat, DW / 2 + E / 2, (DH + E) / 2, 0, g);
+  add(new THREE.BoxGeometry(DW + 2 * E, E, 0.1), edgeMat, 0, DH + E / 2, 0, g);
+  const slits = [add(new THREE.PlaneGeometry(DW, 0.022), slitMat, 0, 0.011, 0.052, g), add(new THREE.PlaneGeometry(DW, 0.022), slitMat, 0, 0.011, -0.052, g)];   // light under the door
+  slits[1].rotation.y = Math.PI;
+  const pivot = new THREE.Group(); pivot.position.set(-DW / 2, 0, -0.025); g.add(pivot);
+  const LW = DW - 0.01, LH = DH - 0.005, geo = new THREE.BoxGeometry(LW, LH, 0.04), uv = geo.attributes.uv;
+  const front = p.s * p.ez - LW / 2, back = -r.ex - LW / 2;   // the faces use the coordinates of the walls they sit in (vertices 16-19: this side, 20-23: the next room's side)
+  for (let i = 16; i < 24; i++) uv.setXY(i, (i < 20 ? front : back) + uv.getX(i) * LW, 0.0025 + uv.getY(i) * LH);
+  const leaf = add(geo, [edgeMat, edgeMat, edgeMat, edgeMat, edgeMat, edgeMat], LW / 2 + 0.005, LH / 2 + 0.0025, 0, pivot);
   const pc = document.createElement('canvas'); pc.width = 384; pc.height = 112; const pt = new THREE.CanvasTexture(pc); pt.colorSpace = THREE.SRGBColorSpace;
   const pm = lam({ map: pt, emissive: 0xffffff, emissiveMap: pt, emissiveIntensity: 0.3 });
   const plates = [add(new THREE.PlaneGeometry(0.84, 0.245), pm, 0, DH + 0.3, 0.013, g), add(new THREE.PlaneGeometry(0.84, 0.245), pm, 0, DH + 0.3, -0.013, g)];
   plates[1].rotation.y = Math.PI; for (const m of plates) m.visible = false;
-  doors[k] = { k, p: { x: P.x, z: P.z }, nrm: { x: -r.n, z: -r.c }, tan: { x: r.c, z: -r.n }, g, pivot, plates, t: 0, target: 0,
+  doors[k] = { k, p: { x: P.x, z: P.z }, nrm: { x: -r.n, z: -r.c }, tan: { x: r.c, z: -r.n }, g, pivot, leaf, slits, side: p.s === 1 ? 'right' : 'left', plates, t: 0, target: 0,
     redraw: () => { drawPlate(pc.getContext('2d'), pc.width, pc.height, names[k]); pt.needsUpdate = true; } };
   doors[k].redraw();
 }
 for (let k = 1; k <= 11; k++) buildDoor(k);
+refreshDoorMats();
 
 // ---------- light ----------
 scene.add(new THREE.HemisphereLight(0xdcd0bf, 0x3a3024, 0.55));
@@ -446,7 +450,7 @@ function updateLights(pr) {   // the lamps of this room and the next one; the sm
 // ---------- per city settings: pictures, guests, sounds (media refs {h, ext, name}) ----------
 const newRoomCfg = () => ({ wall: null, left: null, right: null, back: null, wallOff: 0.5, count: 1, guests: [{ img: null, snd: null }] });
 const R = Array.from({ length: N + 1 }, newRoomCfg);
-const G = { playing: false, busy: false, catches: 0, t0: 0, showNames: false, size: 2.2, speed: 0.5, autoTrim: true, music: null, musicBuf: null, musicVol: 0.5 };   // slow guests: made for filming
+const G = { playing: false, busy: false, catches: 0, t0: 0, showNames: false, autoDoors: true, size: 2.2, speed: 0.5, autoTrim: true, music: null, musicBuf: null, musicVol: 0.5 };   // slow guests: made for filming
 
 // ---------- media: the same picture or sound is read once ----------
 let mediaBase = '', decodeCtx = null, actx = null;
@@ -717,17 +721,11 @@ function updateChasers(dt) {
     if (!c.active) continue;
     if (c.wait > 0) { c.wait -= dt; continue; }
     let tx = pos.x, tz = pos.z; c.nav = false;
-    if (c.room !== playerRoom) {
-      const ahead = playerRoom > c.room, d = doors[ahead ? c.room + 1 : c.room];
-      if (!d) { tx = c.pos.x; tz = c.pos.z; }
-      else {
-        const sgn = ahead ? -1 : 1, lat = (c.pos.x - d.p.x) * d.tan.x + (c.pos.z - d.p.z) * d.tan.z;
-        const side = { x: d.p.x + d.nrm.x * 0.7 * sgn, z: d.p.z + d.nrm.z * 0.7 * sgn }, pass = { x: d.p.x - d.nrm.x * 1.0 * sgn, z: d.p.z - d.nrm.z * 1.0 * sgn };
-        c.nav = true;
-        if (d.t > 0.5) { const tg = Math.abs(lat) < 0.3 ? pass : side; tx = tg.x; tz = tg.z; c.blocked = 0; }
-        else { tx = side.x; tz = side.z; c.blocked += dt; if (c.blocked > 1.6) deactivate(c); }
-      }
-    }
+    if (c.room !== playerRoom) {   // a guest never leaves its own city: it waits at the door you left by, shouts, then goes quiet
+      const ahead = playerRoom > c.room, d = doors[ahead ? c.room + 1 : c.room], sgn = ahead ? -1 : 1;
+      if (d) { tx = d.p.x + d.nrm.x * 0.8 * sgn; tz = d.p.z + d.nrm.z * 0.8 * sgn; } else { tx = c.pos.x; tz = c.pos.z; }
+      c.blocked += dt; if (c.blocked > 2.2) deactivate(c);
+    } else c.blocked = 0;
     const dx = tx - c.pos.x, dz = tz - c.pos.z, dist = Math.hypot(dx, dz), sp = (2.45 + c.k * 0.08) * (1 - c.j * 0.05) * G.speed * dt;
     if (dist > 0.01) { const m = Math.min(sp, dist); c.pos.x += dx / dist * m; c.pos.z += dz / dist * m; }
     c.room = roomAt(c.pos.x, c.pos.z, c.room);
@@ -741,9 +739,9 @@ function updateChasers(dt) {
       if (d < 0.9 && d > 1e-4) { const p = (0.9 - d) / 2 / d; A.pos.x -= dx * p; A.pos.z -= dz * p; B.pos.x += dx * p; B.pos.z += dz * p; }
     }
   }
-  for (const c of chasers) if (c.active && c.wait <= 0 && Math.hypot(pos.x - c.pos.x, pos.z - c.pos.z) < 0.85) { caught(c); break; }
+  for (const c of chasers) if (c.active && c.wait <= 0 && c.room === playerRoom && Math.hypot(pos.x - c.pos.x, pos.z - c.pos.z) < 0.85) { caught(c); break; }
 }
-function setDoorT(d, t) { d.t = t; d.pivot.rotation.y = DOOR_OPEN * t * t * (3 - 2 * t); }
+function setDoorT(d, t) { d.t = t; d.pivot.rotation.y = DOOR_OPEN * t * t * (3 - 2 * t); for (const m of d.slits) m.visible = t < 0.05; }
 function updateDoors(dt) { for (const d of doors) if (d && d.t !== d.target) setDoorT(d, d.target > d.t ? Math.min(1, d.t + dt * 2.6) : Math.max(0, d.t - dt * 2.6)); }
 function nearestDoor() {
   const fx = -Math.sin(yaw), fz = -Math.cos(yaw); let best = null, bd = 1.9;
@@ -755,7 +753,17 @@ function nearestDoor() {
   }
   return best;
 }
-function toggleDoor(d) { initAudio(); d.target = d.target ? 0 : 1; sfx('creak', d.target === 1 ? 1 : 0); }
+function setDoor(d, v) { if (d.target === v) return; initAudio(); d.target = v; sfx('creak', v); }
+function toggleDoor(d) { setDoor(d, d.target ? 0 : 1); }
+function autoDoors() {   // a door opens as you walk up to it, and closes once you are away from it
+  const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+  for (const k of [playerRoom, playerRoom + 1]) {
+    const d = doors[k]; if (!d) continue;
+    const dx = d.p.x - pos.x, dz = d.p.z - pos.z, dist = Math.hypot(dx, dz), facing = dist > 0.01 && (fx * dx + fz * dz) / dist > 0.3;
+    if (!d.target && dist < 2.4 && (facing || dist < 1.2)) setDoor(d, 1);
+    else if (d.target && dist > 2.9) setDoor(d, 0);
+  }
+}
 
 // ---------- input ----------
 const ctl = { joyRight: false };
@@ -763,7 +771,7 @@ const keys = {};
 addEventListener('keydown', e => {
   if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
   keys[e.code] = true;
-  if ((e.code === 'KeyE' || e.code === 'Enter') && G.playing && actDoor && !e.repeat) toggleDoor(actDoor);
+  if ((e.code === 'KeyE' || e.code === 'Enter') && G.playing && actDoor && !G.autoDoors && !e.repeat) toggleDoor(actDoor);
   if (G.playing && /^(Arrow|Space)/.test(e.code)) e.preventDefault();
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
@@ -873,7 +881,7 @@ const idb = (() => {
   return { put: (k, v) => tx('readwrite', st => st.put(v, k)).catch(() => {}), get: k => tx('readonly', st => st.get(k)).catch(() => null), del: k => tx('readwrite', st => st.delete(k)).catch(() => {}) };
 })();
 const cfg = { takes: [] };
-const saveCfg = () => { if (RENDER) return; idb.put('cfg', { names: names.slice(), R, showNames: G.showNames, size: G.size, pace: G.speed, autoTrim: G.autoTrim, joyRight: ctl.joyRight, takes: cfg.takes, music: G.music, musicVol: G.musicVol }); };
+const saveCfg = () => { if (RENDER) return; idb.put('cfg', { names: names.slice(), R, showNames: G.showNames, autoDoors: G.autoDoors, size: G.size, pace: G.speed, autoTrim: G.autoTrim, joyRight: ctl.joyRight, takes: cfg.takes, music: G.music, musicVol: G.musicVol }); };
 const EXT = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif', 'audio/mpeg': 'mp3', 'audio/mp3': 'mp3', 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/ogg': 'ogg', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/aac': 'aac', 'audio/webm': 'webm' };
 const extOf = (blob, name = '') => EXT[blob.type] || (name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5) || 'bin';
 async function hashBlob(blob) { const d = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()); return [...new Uint8Array(d)].slice(0, 12).map(b => b.toString(16).padStart(2, '0')).join(''); }
@@ -1035,6 +1043,7 @@ $('#musVol').addEventListener('input', e => {
 });
 $('#musVol').addEventListener('change', saveCfg);
 function setJoySide(right) { ctl.joyRight = right; document.body.classList.toggle('joyRight', right); $('#joyL').setAttribute('aria-pressed', !right); $('#joyR').setAttribute('aria-pressed', right); }
+$('#gAuto').addEventListener('change', e => { G.autoDoors = e.target.checked; saveCfg(); });
 $('#gNames').addEventListener('change', e => { G.showNames = e.target.checked; applyNames(); saveCfg(); });
 $('#joyL').addEventListener('click', () => { setJoySide(false); saveCfg(); });
 $('#joyR').addEventListener('click', () => { setJoySide(true); saveCfg(); });
@@ -1188,6 +1197,7 @@ async function restore() {
     G.size = +c.size || 2.2; G.speed = +c.pace || 0.5; G.autoTrim = c.autoTrim !== false; setJoySide(!!c.joyRight); cfg.takes = c.takes || [];
     G.music = c.music || null; G.musicVol = typeof c.musicVol === 'number' ? c.musicVol : 0.5;
     G.showNames = !!c.showNames; $('#gNames').checked = G.showNames; applyNames();
+    G.autoDoors = c.autoDoors !== false; $('#gAuto').checked = G.autoDoors;
     P.size.value = G.size; P.oSize.textContent = G.size.toFixed(1) + ' م'; P.speed.value = G.speed; P.oSpeed.textContent = Math.round(G.speed * 100) + '%'; P.trim.checked = G.autoTrim;
   }
   redrawNames();
@@ -1256,7 +1266,6 @@ if (RENDER) window.__render = {
     await loadAllChasers();
     G.musicBuf = null; if (S.music) { try { G.musicBuf = await decodeRef(S.music.ref); } catch (e) {} }
     try { await document.fonts.ready; redrawNames(); } catch (e) {}
-    await doorReady;
     ui.title.textContent = '';   // no title on the video
     await streetReady; await skyReady;
     return { dur: take.dur, guests: chasers.length };
@@ -1331,6 +1340,7 @@ if (!RENDER) renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
   if (G.playing && !G.busy) updatePlayer(dt);
   else if (!started) { yaw = Math.sin(t * 0.2) * 0.22; pitch = 0.04; }
+  if (G.playing && !G.busy && G.autoDoors) autoDoors();
   updateDoors(dt);
   const pr = roomAt(pos.x, pos.z, playerRoom); if (pr !== playerRoom) { playerRoom = pr; if (started) onEnterRoom(pr); }
   camera.position.set(pos.x, pos.y + bob, pos.z); camera.rotation.set(pitch, yaw, 0);
@@ -1339,7 +1349,7 @@ if (!RENDER) renderer.setAnimationLoop(() => {
   applyFX(FX.fade, FX.scare, FX.scare ? (performance.now() - FX.scareStart) / 1000 : 0);
   if (REC && REC.on) { const rt = recNow(); if (rt - REC.lastT >= 1 / 30 - 0.002) { REC.frames.push(snapFrame(r3(rt))); REC.lastT = rt; } ui.recTag.textContent = '● ' + fmtDur(rt); if (rt > MAX_REC) stopRecording(); }
   ui.joyRest.classList.toggle('hidden', !(G.playing && !G.busy && !joy));
-  const nd = G.playing && !G.busy ? nearestDoor() : null;
+  const nd = G.playing && !G.busy && !G.autoDoors ? nearestDoor() : null;
   if (nd !== actDoor) { actDoor = nd; ui.act.classList.toggle('hidden', !nd); }
   if (nd) { const lb = nd.target ? 'أغلق' : 'افتح'; if (ui.act.textContent !== lb) ui.act.textContent = lb; }
   for (const b of bulbs) b.intensity = b.base * (0.95 + Math.random() * 0.08);
