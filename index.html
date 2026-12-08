@@ -170,6 +170,7 @@ label.chk input{width:22px;height:22px;accent-color:var(--lamp)}
     <div class="row"><span>عصا المشي على:</span><button class="btn seg" id="joyL" aria-pressed="true">اليسار</button><button class="btn seg" id="joyR" aria-pressed="false">اليمين</button></div>
     <div class="row"><span>حجم الضيوف:</span><input id="gSize" type="range" min="1.2" max="3.6" step="0.1" value="2.2" aria-label="حجم الضيوف"><output id="oSize">2.2 م</output></div>
     <div class="row"><span>سرعة الضيوف:</span><input id="gSpeed" type="range" min="0.25" max="1.2" step="0.05" value="0.5" aria-label="سرعة الضيوف"><output id="oSpeed">50%</output></div>
+    <div class="row"><span>كثافة الغبار:</span><input id="gDust" type="range" min="0" max="1" step="0.05" value="0.5" aria-label="كثافة الغبار"><output id="oDust">50%</output></div>
     <label class="chk"><input id="gAuto" type="checkbox" checked>أبواب تلقائية: تنفتح حين تقترب منها، وتنغلق بعد أن تبتعد</label>
     <label class="chk"><input id="gNames" type="checkbox">أظهر أسماء المدن فوق الأبواب (في اللعبة والفيديو)</label>
     <label class="chk"><input id="gTrim" type="checkbox" checked>احذف الصمت من أول الصوت وآخره تلقائيًا (تكرار بلا انقطاع)</label>
@@ -293,12 +294,26 @@ function drawPlate(g, w, h, text) {
 }
 
 const lam = o => new THREE.MeshLambertMaterial(o);
+const HAZE = hazeSky(), SUN = picTex(sunGlow());
 const floorMat = lam({ map: makeTex(256, 256, floorWood, 1 / 1.6, 1 / 1.6) });
 const ceilMat = lam({ color: 0x5e574e });
 const frameMat = lam({ color: 0x3a271a }), darkWood = lam({ color: 0x3b2a1e });
 const edgeMat = new THREE.MeshBasicMaterial({ color: 0x0b0907 }), slitMat = new THREE.MeshBasicMaterial({ color: 0xffe2a8 });
-const skyReady = new Promise(res => new THREE.TextureLoader().load('skies/dust.jpg', t => res(t), undefined, () => res(null)));   // the dusty sky over the cities
-const DUST = 0xccc5c0;   // the sky's own colour, also the colour of the dust in the air
+const DUST = 0xdcc7a3;   // the colour of the dust in the air, as low over the street as the far end of the sky
+function hazeSky() {   // a dusty sky: dark warm above you, pale and bright towards the sun at the end of the street
+  const c = document.createElement('canvas'); c.width = 512; c.height = 1024; const g = c.getContext('2d');
+  const gr = g.createLinearGradient(0, 1024, 0, 0); gr.addColorStop(0, '#f4e3c0'); gr.addColorStop(0.35, '#e2c89c'); gr.addColorStop(1, '#a88f6e');
+  g.fillStyle = gr; g.fillRect(0, 0, 512, 1024);
+  const sun = g.createRadialGradient(256, 1010, 0, 256, 1010, 560); sun.addColorStop(0, 'rgba(255,251,238,1)'); sun.addColorStop(0.14, 'rgba(255,241,208,.85)'); sun.addColorStop(1, 'rgba(255,230,190,0)');
+  g.fillStyle = sun; g.fillRect(0, 0, 512, 1024);
+  for (let i = 0; i < 40; i++) { const x = rnd(0, 512), y = rnd(0, 1024), r = rnd(60, 180), d = g.createRadialGradient(x, y, 0, x, y, r); d.addColorStop(0, Math.random() < 0.5 ? 'rgba(120,95,60,.04)' : 'rgba(255,240,210,.07)'); d.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = d; g.fillRect(x - r, y - r, 2 * r, 2 * r); }
+  return c;
+}
+function sunGlow() {   // the sun seen through the dust: no edge, only light
+  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'), gr = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+  gr.addColorStop(0, 'rgba(255,253,244,1)'); gr.addColorStop(0.12, 'rgba(255,246,222,.9)'); gr.addColorStop(0.4, 'rgba(255,228,180,.35)'); gr.addColorStop(1, 'rgba(255,220,170,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 256, 256); return c;
+}
 const streetReady = new Promise(res => new THREE.TextureLoader().load('floors/street.jpg', t => res(t), undefined, () => res(null)));   // the city street under your feet
 const world = new THREE.Group(); scene.add(world);
 function add(geo, mat, x = 0, y = 0, z = 0, parent = world) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); parent.add(m); return m; }
@@ -356,7 +371,13 @@ function buildRoom(r) {
   r.plaster = BACK ? glow(makeTex(256, 256, backroomsWall, 1 / 1.2, 1 / 1.2), 0.18) : lam({ map: makeTex(256, 256, plaster(...PAL[r.k]), 1 / 1.6, 1 / 1.6) });
   r.floorMat = BACK ? lam({ map: makeTex(256, 256, backroomsCarpet, 1 / 1.5, 1 / 1.5) }) : r.k <= N ? lam({ color: 0x5a5a5a }) : floorMat;
   add(rectGeo(-r.w / 2, 0, r.w / 2, r.d), r.floorMat, 0, 0, 0, g).rotation.x = -Math.PI / 2;
-  const CITY_ROOM = r.k >= 1 && r.k <= N; if (CITY_ROOM) r.skyMat = new THREE.MeshBasicMaterial({ color: DUST, fog: false, toneMapped: false });   // the cities have a sky, not a ceiling
+  const CITY_ROOM = r.k >= 1 && r.k <= N;
+  if (CITY_ROOM) {   // the cities have a dusty sky, not a ceiling, and a sun glowing at the end of the street
+    const t = picTex(HAZE); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.repeat.set(1 / r.w, 1 / r.d); t.offset.set(0.5, 1);
+    r.skyMat = new THREE.MeshBasicMaterial({ map: t, fog: false, toneMapped: false });
+    const sun = new THREE.Sprite(new THREE.SpriteMaterial({ map: SUN, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, toneMapped: false, transparent: true, opacity: 0.8 }));
+    const S = toWorld(r, 0, -r.d + 0.6); sun.position.set(S.x, r.h - 0.3, S.z); sun.scale.set(r.w * 0.85, r.w * 0.85, 1); world.add(sun);
+  }
   add(rectGeo(-r.w / 2, -r.d, r.w / 2, 0), BACK ? glow(makeTex(256, 256, ceilingTiles, 1 / 1.2, 1 / 1.2), 0.12) : CITY_ROOM ? r.skyMat : ceilMat, 0, r.h, 0, g).rotation.x = Math.PI / 2;
   r.walls = {}; r.wallInfo = {};
   r.walls.back = add(wallGeo(-r.w / 2, r.w / 2, r.k ? -r.ex : null, r.h), r.plaster, 0, 0, 0, g); r.walls.back.rotation.y = Math.PI;
@@ -375,7 +396,7 @@ function buildRoom(r) {
     for (const lz of [-2.2, -5.6]) { const L = toWorld(r, 0, lz); r.lamps.push(new THREE.Vector3(L.x, r.h - 0.35, L.z)); }
     paintRoom(r); return;
   }
-  r.muralMat = new THREE.MeshBasicMaterial({ color: 0xe8e8e8, fog: false, toneMapped: false });
+  r.muralMat = new THREE.MeshBasicMaterial({ color: 0xe8e8e8, toneMapped: false });   // the far picture fades in the dust like a real city
   add(new THREE.PlaneGeometry(r.w, r.h), r.muralMat, 0, r.h / 2, -r.d + 0.004, g);
   const BY = 3.36;   // the lamps hang at the same height in every room, however high the ceiling
   for (const lz of r.d > 8 ? [-r.d * 0.3, -r.d * 0.72] : [-r.d / 2]) {
@@ -393,13 +414,6 @@ function buildRoom(r) {
   paintRoom(r);
 }
 rooms.forEach(buildRoom);
-skyReady.then(t => {   // one sky stretched over each city room: haze has no shape, so the stretch does not show, and there is one sun
-  if (!t) return; t.colorSpace = THREE.SRGBColorSpace;
-  for (const r of rooms) if (r.skyMat) {
-    const c = t.clone(); c.wrapS = c.wrapT = THREE.ClampToEdgeWrapping; c.repeat.set(1 / r.w, 1 / r.d); c.offset.set(0.5, 1); c.needsUpdate = true;
-    r.skyMat.map = c; r.skyMat.color.set(0xffffff); r.skyMat.needsUpdate = true;
-  }
-});
 streetReady.then(t => {   // the street spans the width of each city room and repeats along its length
   if (!t) return; t.colorSpace = THREE.SRGBColorSpace;
   for (const r of rooms) {
@@ -436,7 +450,7 @@ for (let k = 1; k <= 11; k++) buildDoor(k);
 refreshDoorMats();
 
 // ---------- light ----------
-scene.add(new THREE.HemisphereLight(0xdcd0bf, 0x3a3024, 0.55));
+scene.add(new THREE.HemisphereLight(0xe8d6b4, 0x4a3c2a, 0.6));
 const bulbs = [0, 1, 2, 3].map(() => { const l = new THREE.PointLight(0xffd59a, 9, 15, 2); l.base = 9; scene.add(l); return l; });
 const doorLight = new THREE.PointLight(0xffc77a, 4.5, 6, 2); scene.add(doorLight);
 function updateLights(pr) {   // the lamps of this room and the next one; the small lamp above this room's exit
@@ -444,13 +458,14 @@ function updateLights(pr) {   // the lamps of this room and the next one; the sm
   bulbs.forEach((b, i) => { if (spots[i]) { b.position.copy(spots[i][0]); b.base = spots[i][1]; } else b.base = 0; });
   if (rooms[pr].doorLamp) { doorLight.position.copy(rooms[pr].doorLamp); doorLight.visible = true; } else doorLight.visible = false;
   if (humGain) humGain.gain.setTargetAtTime(pr === 0 ? HUM : 0, actx.currentTime, 0.3);
-  const fc = pr === 0 ? 0xb9a862 : pr === 11 ? 0xe0a070 : DUST; scene.fog.color.set(fc); scene.background.set(fc);   // far away things fade into the dust, not into black
+  const city = pr >= 1 && pr <= N, fc = pr === 0 ? 0xb9a862 : pr === 11 ? 0xe0a070 : DUST;   // far away things fade into the dust, not into black
+  scene.fog.color.set(fc); scene.background.set(fc); scene.fog.density = city ? 0.06 * G.dust : 0.02;
 }
 
 // ---------- per city settings: pictures, guests, sounds (media refs {h, ext, name}) ----------
 const newRoomCfg = () => ({ wall: null, left: null, right: null, back: null, wallOff: 0.5, count: 1, guests: [{ img: null, snd: null }] });
 const R = Array.from({ length: N + 1 }, newRoomCfg);
-const G = { playing: false, busy: false, catches: 0, t0: 0, showNames: false, autoDoors: true, size: 2.2, speed: 0.5, autoTrim: true, music: null, musicBuf: null, musicVol: 0.5 };   // slow guests: made for filming
+const G = { playing: false, busy: false, catches: 0, t0: 0, showNames: false, autoDoors: true, dust: 0.5, size: 2.2, speed: 0.5, autoTrim: true, music: null, musicBuf: null, musicVol: 0.5 };   // slow guests: made for filming
 
 // ---------- media: the same picture or sound is read once ----------
 let mediaBase = '', decodeCtx = null, actx = null;
@@ -838,7 +853,7 @@ function snapFrame(t) {   // [t, x, z, yaw, pitch, bob, room, fade, scare, scare
   return f.map(r3);
 }
 function snapshotSettings() {
-  return { size: G.size, names: names.slice(), showNames: G.showNames,
+  return { size: G.size, names: names.slice(), showNames: G.showNames, dust: G.dust,
     music: G.music && G.musicBuf && musicSrc ? { ref: G.music, vol: G.musicVol, offset: r3(musicOffset()) } : null,
     rooms: R.map((x, k) => k === 0 ? null : { wall: x.wall, left: x.left, right: x.right, back: x.back, wallOff: x.wallOff, count: x.count,
       guests: x.guests.slice(0, x.count).map((g, j) => ({ img: g.img, icon: g.icon !== false, snd: g.snd ? Object.assign({}, g.snd, { trim: ((chaserOf(k, j) || {}).trim || g.snd.trim || [0, 0]).map(r3) }) : null })) }) };
@@ -881,7 +896,7 @@ const idb = (() => {
   return { put: (k, v) => tx('readwrite', st => st.put(v, k)).catch(() => {}), get: k => tx('readonly', st => st.get(k)).catch(() => null), del: k => tx('readwrite', st => st.delete(k)).catch(() => {}) };
 })();
 const cfg = { takes: [] };
-const saveCfg = () => { if (RENDER) return; idb.put('cfg', { names: names.slice(), R, showNames: G.showNames, autoDoors: G.autoDoors, size: G.size, pace: G.speed, autoTrim: G.autoTrim, joyRight: ctl.joyRight, takes: cfg.takes, music: G.music, musicVol: G.musicVol }); };
+const saveCfg = () => { if (RENDER) return; idb.put('cfg', { names: names.slice(), R, showNames: G.showNames, autoDoors: G.autoDoors, dust: G.dust, size: G.size, pace: G.speed, autoTrim: G.autoTrim, joyRight: ctl.joyRight, takes: cfg.takes, music: G.music, musicVol: G.musicVol }); };
 const EXT = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif', 'audio/mpeg': 'mp3', 'audio/mp3': 'mp3', 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/ogg': 'ogg', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/aac': 'aac', 'audio/webm': 'webm' };
 const extOf = (blob, name = '') => EXT[blob.type] || (name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5) || 'bin';
 async function hashBlob(blob) { const d = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()); return [...new Uint8Array(d)].slice(0, 12).map(b => b.toString(16).padStart(2, '0')).join(''); }
@@ -1043,6 +1058,8 @@ $('#musVol').addEventListener('input', e => {
 });
 $('#musVol').addEventListener('change', saveCfg);
 function setJoySide(right) { ctl.joyRight = right; document.body.classList.toggle('joyRight', right); $('#joyL').setAttribute('aria-pressed', !right); $('#joyR').setAttribute('aria-pressed', right); }
+$('#gDust').addEventListener('input', e => { G.dust = +e.target.value; $('#oDust').textContent = Math.round(G.dust * 100) + '%'; updateLights(playerRoom); });
+$('#gDust').addEventListener('change', saveCfg);
 $('#gAuto').addEventListener('change', e => { G.autoDoors = e.target.checked; saveCfg(); });
 $('#gNames').addEventListener('change', e => { G.showNames = e.target.checked; applyNames(); saveCfg(); });
 $('#joyL').addEventListener('click', () => { setJoySide(false); saveCfg(); });
@@ -1198,6 +1215,7 @@ async function restore() {
     G.music = c.music || null; G.musicVol = typeof c.musicVol === 'number' ? c.musicVol : 0.5;
     G.showNames = !!c.showNames; $('#gNames').checked = G.showNames; applyNames();
     G.autoDoors = c.autoDoors !== false; $('#gAuto').checked = G.autoDoors;
+    G.dust = typeof c.dust === 'number' ? c.dust : 0.5; $('#gDust').value = G.dust; $('#oDust').textContent = Math.round(G.dust * 100) + '%'; updateLights(playerRoom);
     P.size.value = G.size; P.oSize.textContent = G.size.toFixed(1) + ' م'; P.speed.value = G.speed; P.oSpeed.textContent = Math.round(G.speed * 100) + '%'; P.trim.checked = G.autoTrim;
   }
   redrawNames();
@@ -1258,7 +1276,7 @@ if (RENDER) window.__render = {
   async load(take, base = '') {
     if (take.v !== 2) throw new Error('this take was recorded by an older version of the game');
     RT = take; mediaBase = base; decodeCtx = new OfflineAudioContext(2, 44100, 44100);
-    const S = take.settings; G.size = S.size || 2.2; G.showNames = !!S.showNames; applyNames();
+    const S = take.settings; G.size = S.size || 2.2; G.showNames = !!S.showNames; applyNames(); G.dust = typeof S.dust === 'number' ? S.dust : 0.5; updateLights(playerRoom);
     S.names.forEach((v, k) => { if (v) names[k] = v; });
     for (let k = 1; k <= N; k++) R[k] = readRoomCfg(S.rooms[k]);
     redrawNames(); rebuildChasers();
@@ -1267,7 +1285,7 @@ if (RENDER) window.__render = {
     G.musicBuf = null; if (S.music) { try { G.musicBuf = await decodeRef(S.music.ref); } catch (e) {} }
     try { await document.fonts.ready; redrawNames(); } catch (e) {}
     ui.title.textContent = '';   // no title on the video
-    await streetReady; await skyReady;
+    await streetReady;
     return { dur: take.dur, guests: chasers.length };
   },
   async frame(t) {
