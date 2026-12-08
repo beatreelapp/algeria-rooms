@@ -1,8 +1,8 @@
 """The guest factory: a guest's picture becomes a 3D model that walks.
 
 For every job in factory/jobs/ with "kind": "guest" that has no result yet:
-1. the picture goes to a free TRELLIS space on Hugging Face (MIT licence), which makes a 3D model;
-   if one space is down it tries the next one; the free daily GPU time belongs to the HF_TOKEN account;
+1. the picture becomes a 3D model: first at 3D AI Studio (AI3D_KEY: Tripo, then TRELLIS.2, on its free sign-up
+   credits), then on free TRELLIS spaces on Hugging Face (HF_TOKEN); each one is tried when the one before fails;
 2. the model gets fewer triangles (factory/lighten.mjs geo);
 3. it gets bones and moves (factory/rig.py, Blender's Python module) - if that fails it stays a statue;
 4. its pictures get lighter (factory/lighten.mjs tex) and it is saved as guests3d/<key>.glb.
@@ -13,6 +13,7 @@ import glob, json, os, re, shutil, subprocess, traceback
 
 SPACES = ['trellis-community/TRELLIS', 'microsoft/TRELLIS.2', 'JeffreyXiang/TRELLIS']
 BLENDER_PY = os.environ.get('BLENDER_PY', 'python3.11')
+MAX_TRIS, TEX = '100000', '2048'   # detailed: one or two such guests are fine on a phone
 QUOTA = re.compile(r'quota|exceeded|ZeroGPU|GPU duration|limit', re.I)
 
 
@@ -42,7 +43,7 @@ def trellis(space, picture):
     if '/preprocess_image' in eps:   # cuts the background away, as the space's own page does
         img = handle_file(as_path(c.predict(image=img, api_name='/preprocess_image')))
     gen = dict(image=img, multiimages=[], is_multiimage=False, seed=0, randomize_seed=False, ss_guidance_strength=7.5, ss_sampling_steps=12,
-               slat_guidance_strength=3.0, slat_sampling_steps=12, multiimage_algo='stochastic', mesh_simplify=0.95, texture_size=1024)
+               slat_guidance_strength=3.0, slat_sampling_steps=12, multiimage_algo='stochastic', mesh_simplify=0.9, texture_size=2048)
     if '/generate_and_extract_glb' in eps:   # one call does it all (trellis-community)
         out = c.predict(**pick(gen, '/generate_and_extract_glb'), api_name='/generate_and_extract_glb')
     elif '/image_to_3d' in eps and '/extract_glb' in eps:   # the original two calls
@@ -57,6 +58,51 @@ def trellis(space, picture):
     if not glb or not glb.lower().endswith('.glb'):
         raise RuntimeError('the space gave no GLB file')
     return glb
+
+
+def ai3d(picture):
+    """3D AI Studio: Tripo first (closest to Meshy), then TRELLIS.2. Paid only with the account's credits."""
+    import base64, io, time, urllib.error, urllib.request
+    from PIL import Image
+    key = os.environ.get('AI3D_KEY')
+    if not key:
+        raise RuntimeError('no AI3D_KEY secret')
+    im = Image.open(picture).convert('RGBA')
+    im.thumbnail((2048, 2048))
+    buf = io.BytesIO(); im.save(buf, 'PNG')
+    data = 'data:image/png;base64,' + base64.b64encode(buf.getvalue()).decode()
+    def call(path, body=None):
+        req = urllib.request.Request('https://api.3daistudio.com' + path, data=json.dumps(body).encode() if body else None,
+                                     headers={'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json'}, method='POST' if body else 'GET')
+        with urllib.request.urlopen(req, timeout=60) as r:
+            return json.load(r)
+    errors = []
+    for path, body in [('/v1/3d-models/tripo/image-to-3d/', {'image': data, 'texture': True}),
+                       ('/v1/3d-models/trellis2/generate/', {'image': data, 'resolution': '1024', 'textures': True})]:
+        try:
+            try:
+                task = call(path, body)['task_id']
+            except urllib.error.HTTPError as e:
+                if e.code != 400:
+                    raise
+                task = call(path, {**{k: v for k, v in body.items() if k != 'image'}, 'image_url': data})['task_id']   # the other spelling
+            for _ in range(240):   # up to 20 minutes
+                time.sleep(5)
+                st = call(f'/v1/generation-request/{task}/status/')
+                if st.get('status') == 'FINISHED':
+                    for r in st.get('results') or []:
+                        url = r.get('asset') or r.get('asset_url')
+                        if url and (r.get('asset_type') in (None, '3D_MODEL') or '.glb' in url):
+                            urllib.request.urlretrieve(url, 'ai3d.glb')
+                            return 'ai3d.glb'
+                    raise RuntimeError('finished without a model')
+                if st.get('status') == 'FAILED':
+                    raise RuntimeError(str(st.get('failure_reason'))[:150])
+            raise RuntimeError('took too long')
+        except Exception as e:
+            traceback.print_exc()
+            errors.append(f'{path}: {str(e)[:150]}')
+    raise RuntimeError(' | '.join(errors))
 
 
 def node(*args):
@@ -85,10 +131,10 @@ def main():
                     print('reusing', final, flush=True)
                 else:
                     errors = []
-                    for space in SPACES:
+                    for space in ['3daistudio'] + SPACES:
                         try:
                             print('trying', space, flush=True)
-                            shutil.copy(trellis(space, src), 'raw.glb')
+                            shutil.copy(ai3d(src) if space == '3daistudio' else trellis(space, src), 'raw.glb')
                             item['space'] = space
                             break
                         except Exception as e:
@@ -98,14 +144,14 @@ def main():
                         item['error'] = ' | '.join(errors)[:600]
                         item['quota'] = any(QUOTA.search(x) for x in errors)
                         raise StopIteration
-                    node('raw.glb', 'statue.glb', '10000', 'geo')
+                    node('raw.glb', 'statue.glb', MAX_TRIS, 'geo')
                 try:   # bones and moves; a statue is still better than nothing
                     subprocess.run([BLENDER_PY, 'factory/rig.py', 'statue.glb', 'rigged.glb'], check=True, timeout=900)
-                    node('rigged.glb', final, '10000', 'tex')
+                    node('rigged.glb', final, MAX_TRIS, 'tex', TEX)
                     item['rigged'] = True
                 except Exception as e:
                     traceback.print_exc()
-                    node('statue.glb', final, '10000', 'tex')
+                    node('statue.glb', final, MAX_TRIS, 'tex', TEX)
                     item.update(rigged=False, rig_error=str(e)[:200])
                 item['ok'] = True
                 print('built', final, 'rigged' if item['rigged'] else 'as a statue', flush=True)

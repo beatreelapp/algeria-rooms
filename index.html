@@ -763,7 +763,7 @@ async function loadChaserModel(c) {
     const now = (R[c.k].guests[c.j] || {}).model; if (c.dead || (now || (DEFAULT_MODELS[c.k] || [])[c.j]) !== want) return;
     const root = SU.clone(gltf.scene);
     root.traverse(o => { if (o.isMesh) {   // lit like the city, light on a phone
-      const one = m => lam({ map: m.map || null, color: m.map ? 0xffffff : m.color, transparent: m.transparent, opacity: m.opacity, alphaTest: m.alphaTest, side: m.side });
+      const one = m => lam({ map: m.map || null, color: m.map ? 0xffffff : m.color, emissive: m.map ? 0xffffff : 0x000000, emissiveMap: m.map || null, emissiveIntensity: 0.45, transparent: m.transparent, opacity: m.opacity, alphaTest: m.alphaTest, side: m.side });   // it glows a little, like the flat guests, so the dusty light does not hide its face
       o.material = Array.isArray(o.material) ? o.material.map(one) : one(o.material); o.frustumCulled = false;
     } });
     root.updateMatrixWorld(true); const box = new THREE.Box3().setFromObject(root, true), h = Math.max(0.01, box.max.y - box.min.y), holder = new THREE.Group();   // measured as posed (bones included)
