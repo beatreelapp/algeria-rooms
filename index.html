@@ -201,7 +201,9 @@ label.chk input{width:22px;height:22px;accent-color:var(--lamp)}
 
 <script>
 window.__fail = function (m) { var b = document.getElementById('go'); if (b) { b.textContent = m; b.disabled = true; } };
-setTimeout(function () { if (!window.__ready) window.__fail('تعذّر تحميل اللعبة. أعد فتح الصفحة.'); }, 25000);
+window.addEventListener('error', function (e) { if (!window.__ready) window.__err = e.message || ('لم يُحمَّل: ' + ((e.target && (e.target.src || e.target.href)) || '?')); }, true);   // the reason, shown if the game does not start
+window.addEventListener('unhandledrejection', function (e) { if (!window.__ready) window.__err = String(e.reason && e.reason.message || e.reason); });
+setTimeout(function () { if (!window.__ready) window.__fail('تعذّر تحميل اللعبة. أعد فتح الصفحة.' + (window.__err ? ' (' + String(window.__err).slice(0, 120) + ')' : '')); }, 25000);
 </script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 <script type="module">
