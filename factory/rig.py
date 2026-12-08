@@ -65,14 +65,23 @@ def main(inp, out):
         bpy.ops.object.join()
     guest = bpy.context.view_layer.objects.active
     guest.name = 'Guest'
+    for m in list(guest.modifiers):   # a guest rigged before comes with its old skeleton: start clean
+        guest.modifiers.remove(m)
     for o in list(bpy.data.objects):
-        if o.type == 'EMPTY':
+        if o.type == 'EMPTY' or (o.type == 'ARMATURE' and o is not arm):
             bpy.data.objects.remove(o, do_unlink=True)
     select(guest)
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
     guest.vertex_groups.clear()
+    guest.rotation_mode = 'XYZ'   # glTF objects come in with quaternions, which would ignore the turns below
 
     vs = [v.co.copy() for v in guest.data.vertices]
+    # in a T-pose the arms are the widest thing: if they lie along Y the guest faces sideways, so turn it a quarter
+    if max(v.y for v in vs) - min(v.y for v in vs) > 1.15 * (max(v.x for v in vs) - min(v.x for v in vs)):
+        guest.rotation_euler[2] = math.pi / 2
+        bpy.ops.object.transform_apply(rotation=True)
+        vs = [v.co.copy() for v in guest.data.vertices]
+        print('turned the guest a quarter: it was facing sideways')
     zs = [v.z for v in vs]
     lo, hi = min(zs), max(zs)
     H = hi - lo
