@@ -259,7 +259,8 @@ function makeTex(w, h, draw, rx = 1, ry = 1) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); t.anisotropy = aniso; return t;
 }
-function picTex(src) { const t = new THREE.CanvasTexture(src); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso; return t; }
+const SRCS = new WeakMap();   // walls made from the same picture share one copy of it in the graphics memory
+function picTex(src) { const t = new THREE.CanvasTexture(src), s0 = SRCS.get(src); if (s0) t.source = s0; else SRCS.set(src, t.source); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso; return t; }
 function rrect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
 function grain(g, w, h, amt) { const id = g.getImageData(0, 0, w, h), d = id.data; for (let i = 0; i < d.length; i += 4) { const n = (Math.random() - 0.5) * amt; d[i] += n; d[i + 1] += n; d[i + 2] += n; } g.putImageData(id, 0, 0); }
 const plaster = (base, ink) => (g, w, h) => {
@@ -636,7 +637,7 @@ function updateLights(pr) {   // the lamps of this room and the next one; the sm
 }
 
 // ---------- per city settings: pictures, guests, sounds (media refs {h, ext, name}) ----------
-const newRoomCfg = () => ({ wall: null, left: null, right: null, back: null, wallOff: 0.5, count: 1, guests: [{ img: null, snd: null }], citySnd: null, cityVol: 0.6 });
+const newRoomCfg = () => ({ more: [], wall: null, left: null, right: null, back: null, wallOff: 0.5, count: 1, guests: [{ img: null, snd: null }], citySnd: null, cityVol: 0.6 });
 const R = Array.from({ length: N + 1 }, newRoomCfg);
 const G = { playing: false, busy: false, catches: 0, t0: 0, showNames: false, autoDoors: true, dust: 0.5, relief: 0.6, size: 2.2, speed: 0.5, autoTrim: true };   // slow guests: made for filming
 
@@ -668,7 +669,30 @@ async function loadWalls(k) {
   r.keys = { front: x.wall ? x.wall.h : DEFAULT_WALLS[k] ? 'walls-' + k : null };   // a picture's name at the wall factory
   for (const side of ['left', 'right', 'back']) { const p = x[side] ? await picOf(x[side], null, 2048) : null; r.src[side] = prepPic(p && p.c); r.keys[side] = x[side] ? x[side].h : null; }
   for (const side of ['front', 'left', 'right', 'back']) { const sc = r.src[side]; if (sc) sc._depthC = fitDepth(await getDepth(r.keys[side]), sc); }
+  const more = [];   // more street pictures: the walls without a picture of their own show them one after another instead of repeating one picture
+  for (const ref of x.more || []) { const p = await picOf(ref, null, 2048); if (p) more.push({ c: p.c, key: ref.h }); }
+  if (more.length) {
+    const parts = (front ? [{ c: front.c, key: r.keys.front }] : []).concat(more), cs = parts.map(q => q.c), raw = stripOf(cs), strip = prepPic(raw);
+    strip._depthC = fitDepth(stripDepth(raw, cs, await Promise.all(parts.map(q => getDepth(q.key)))), strip);
+    for (const side of ['left', 'right', 'back']) if (!r.src[side]) r.src[side] = strip;
+  }
   paintRoom(r);
+}
+function stripOf(cs) {   // pictures side by side at the same height, for a long wall
+  const maxW = Math.min(8192, renderer.capabilities.maxTextureSize); let H = Math.min(1024, ...cs.map(c => c.height));
+  let ws = cs.map(c => c.width * H / c.height), W = ws.reduce((a, b) => a + b, 0);
+  if (W > maxW) { H *= maxW / W; ws = cs.map(c => c.width * H / c.height); W = maxW; }
+  const out = document.createElement('canvas'); out.width = Math.round(W); out.height = Math.round(H); const g = out.getContext('2d');
+  let at = 0; out._parts = [];
+  cs.forEach((c, i) => { g.drawImage(c, Math.round(at), 0, Math.round(ws[i]), out.height); out._parts.push([at / W, ws[i] / W]); at += ws[i]; });
+  return out;
+}
+function stripDepth(strip, cs, ds) {   // their depth maps side by side in the same places (flat where a picture has none yet)
+  if (!ds.some(Boolean)) return null;
+  const c = document.createElement('canvas'); c.width = Math.min(2048, 512 * cs.length); c.height = Math.max(1, Math.round(c.width * strip.height / strip.width));
+  const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height);
+  strip._parts.forEach(([x, w], i) => { const d = ds[i] && fitDepth(ds[i], cs[i]); if (d) g.drawImage(d, Math.round(x * c.width), 0, Math.round(w * c.width), c.height); });
+  return c;
 }
 function redrawNames() { for (const d of doors) if (d) d.redraw(); }
 function applyNames() { for (const d of doors) if (d) for (const m of d.plates) m.visible = !!G.showNames; }   // names over the doors: off unless asked for
@@ -1141,6 +1165,9 @@ P.list.innerHTML = Array.from({ length: N }, (_, i) => i + 1).map(n => `
       <div class="row"><input class="txt" data-k="name" maxlength="24" aria-label="اسم المدينة ${n}"></div>
       <h5>صورة المدينة (تغطي الجدران الأربعة)</h5>
       <div class="row"><label class="btn pri file">اختر الصورة<input type="file" accept="image/*" data-k="wall"></label><button class="btn" data-a="delwall">إزالة</button></div>
+      <h5>صور أخرى لشوارعها (حتى 5)</h5>
+      <p class="note">تظهر متتالية على الجدران الطويلة، فلا تتكرر الصورة نفسها. اطلبها من ChatGPT بالبرومت نفسه وأضف في آخره: «شارع آخر من الحي نفسه».</p>
+      <div class="row"><label class="btn file">أضف صورًا<input type="file" accept="image/*" multiple data-k="more"></label><button class="btn" data-a="delmore">احذفها كلها</button><span class="note mo"></span></div>
       <div class="row"><button class="btn" data-a="build">اجعل جدرانها ثلاثية الأبعاد</button><span class="note rl"></span></div>
       <div class="row"><span>الجزء الظاهر (أسفل ← أعلى):</span><input type="range" class="wo" min="0" max="1" step="0.05" value="0.5" aria-label="موضع الصورة"></div>
       <details class="more"><summary>صور مختلفة للجدران الأخرى (اختياري)</summary>
@@ -1172,6 +1199,7 @@ function rowUI(n) {
   const el = row(n), x = R[n], gl = el.querySelector('.gl');
   el.querySelector('.nm').textContent = `${n}. ${names[n]}` + (x.count > 1 ? ` · ${x.count} ضيوف` : '');
   const ni = el.querySelector('[data-k="name"]'); if (document.activeElement !== ni) ni.value = names[n];
+  el.querySelector('.mo').textContent = x.more.length ? `${x.more.length} صور` : 'لا توجد';
   el.querySelector('.rl').textContent = rooms[n].hasRelief ? '✓ جدرانها ثلاثية الأبعاد' : '';
   el.querySelector('.cs').textContent = x.citySnd ? (x.citySnd.name || 'صوت') : 'بلا صوت'; el.querySelector('.cv').value = x.cityVol; el.querySelector('.ocv').textContent = Math.round(x.cityVol * 100) + '%';
   const tw = el.querySelector('.thw'); if (rooms[n].wallUrl) tw.src = rooms[n].wallUrl; else tw.removeAttribute('src');
@@ -1192,6 +1220,12 @@ function rowUI(n) {
   }
 }
 const allRows = () => { for (let n = 1; n <= N; n++) rowUI(n); };
+async function setMoreFiles(n, files) {   // more street pictures for this city, added after the ones it has
+  const room = 5 - R[n].more.length; if (room <= 0) { toast(`عند ${names[n]} 5 صور. احذفها أولًا لتضيف غيرها.`, 3500); return; }
+  try { for (const f of files.slice(0, room)) { const ref = await storeMedia(f, f.name); await picOf(ref, null, 2048, f); R[n].more.push(ref); } await loadWalls(n); saveCfg(); rowUI(n); }
+  catch (e) { toast(`تعذّر فتح إحدى صور ${names[n]}.`, 3000); }
+  if (files.length > room) toast(`أضفت ${room} فقط: الحد 5 صور.`, 3000);
+}
 async function setWallFile(n, f, side = 'wall') {
   try { const ref = await storeMedia(f, f.name); await picOf(ref, null, 2048, f); R[n][side] = ref; await loadWalls(n); saveCfg(); rowUI(n); }
   catch (e) { toast(`تعذّر فتح صورة ${names[n]}.`, 3000); }
@@ -1230,8 +1264,8 @@ const where = t => { const n = +t.closest('.rm').dataset.n, gb = t.closest('.gb'
 P.list.addEventListener('change', e => {
   const inp = e.target, [n, j] = where(inp);
   if (inp.type === 'file') {
-    const f = inp.files[0]; inp.value = ''; if (!f) return; const k = inp.dataset.k;
-    if (k === 'img') setGuestFile(n, j, f); else if (k === 'snd') setSoundFile(n, j, f); else if (k === 'city') setCitySoundFile(n, f); else setWallFile(n, f, k);
+    const fl = [...inp.files], f = fl[0]; inp.value = ''; if (!f) return; const k = inp.dataset.k;
+    if (k === 'more') setMoreFiles(n, fl); else if (k === 'img') setGuestFile(n, j, f); else if (k === 'snd') setSoundFile(n, j, f); else if (k === 'city') setCitySoundFile(n, f); else setWallFile(n, f, k);
   } else if (inp.dataset.k === 'icon') { R[n].guests[j].icon = inp.checked; saveCfg();
   } else if (inp.type === 'range') { saveCfg(); if (preview && (inp.classList.contains('ts') || inp.classList.contains('te'))) playPreview(chaserOf(n, j)); }
 });
@@ -1256,6 +1290,7 @@ P.list.addEventListener('click', e => {
   if (a === 'play') playPreview(c);
   else if (a === 'stop') stopPreview();
   else if (a === 'build') startBuild(n);
+  else if (a === 'delmore') { R[n].more = []; saveCfg(); loadWalls(n).then(() => rowUI(n)); }
   else if (a === 'cplay') { initAudio(); const cs = cityAudio[n]; if (cs && cs.buf) playLoop(cs.buf, cs.trim[0], cs.trim[1] > cs.trim[0] + 0.05 ? cs.trim[1] : cs.buf.duration, 1, R[n].cityVol * CITY_GAIN); else toast('لا يوجد صوت لهذه المدينة بعد.', 2500); }
   else if (a === 'cstop') stopPreview();
   else if (a === 'cdel') { stopPreview(); R[n].citySnd = null; loadCitySound(n); saveCfg(); rowUI(n); }
@@ -1337,7 +1372,7 @@ $('#ghSave').addEventListener('click', async () => {
 });
 function takeRefs(S) {
   const refs = new Map(), addRef = ref => { if (ref && ref.h) refs.set(ref.h, ref); };
-  for (const s of S.rooms) if (s) { [s.wall, s.left, s.right, s.back, s.citySnd].forEach(addRef); for (const g of s.guests || []) { addRef(g.img); addRef(g.snd); } }
+  for (const s of S.rooms) if (s) { [s.wall, s.left, s.right, s.back, s.citySnd, ...(s.more || [])].forEach(addRef); for (const g of s.guests || []) { addRef(g.img); addRef(g.snd); } }
   return refs;
 }
 async function sendTake(id, statusEl) {
@@ -1380,7 +1415,7 @@ const mmss = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2
 function buildItems(k) {   // every picture of this city: your own ones, or the built-in one
   const x = R[k], items = [];
   if (x.wall) items.push({ key: x.wall.h, ref: x.wall }); else if (DEFAULT_WALLS[k]) items.push({ key: 'walls-' + k, src: DEFAULT_WALLS[k] });
-  for (const side of ['left', 'right', 'back']) if (x[side]) items.push({ key: x[side].h, ref: x[side] });
+  for (const q of [x.left, x.right, x.back, ...(x.more || [])]) if (q) items.push({ key: q.h, ref: q });
   return items.filter((it, i, a) => a.findIndex(o => o.key === it.key) === i);
 }
 function showBuild() {
@@ -1581,6 +1616,7 @@ function readRoomCfg(x) {   // also reads settings saved by the older version (o
   const t = newRoomCfg(); if (!x) return t;
   for (const key of ['wall', 'left', 'right', 'back', 'citySnd']) if (x[key]) t[key] = x[key];
   if (typeof x.cityVol === 'number') t.cityVol = x.cityVol;
+  if (Array.isArray(x.more)) t.more = x.more.filter(q => q && q.h).slice(0, 5);
   if (typeof x.wallOff === 'number') t.wallOff = x.wallOff;
   if (Array.isArray(x.guests)) { t.guests = x.guests.slice(0, MAXG).map(g => ({ img: (g && g.img) || null, snd: (g && g.snd) || null, icon: !(g && g.icon === false) })); t.count = Math.max(1, Math.min(MAXG, +x.count || 1)); }
   else if (x.guest || x.snd) t.guests = [{ img: x.guest || null, snd: x.snd || null }];
