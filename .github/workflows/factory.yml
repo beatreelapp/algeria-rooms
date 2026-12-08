@@ -75,6 +75,7 @@ jobs:
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           AI3D_KEY: ${{ secrets.AI3D_KEY }}
+          TRIPO_KEY: ${{ secrets.TRIPO_KEY }}
           BLENDER_PY: python3.11
         run: python factory/guest.py
       - name: Save

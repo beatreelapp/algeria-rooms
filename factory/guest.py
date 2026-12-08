@@ -1,7 +1,7 @@
 """The guest factory: a guest's picture becomes a 3D model that walks.
 
 For every job in factory/jobs/ with "kind": "guest" that has no result yet:
-1. the picture becomes a 3D model: first at 3D AI Studio (AI3D_KEY: Tripo, then TRELLIS.2, on its free sign-up
+1. the picture becomes a 3D model: first at Tripo (TRIPO_KEY, its free API credits), then at 3D AI Studio (AI3D_KEY: Tripo, then TRELLIS.2, on its free sign-up
    credits), then on free TRELLIS spaces on Hugging Face (HF_TOKEN); each one is tried when the one before fails;
 2. the model gets fewer triangles (factory/lighten.mjs geo);
 3. it gets bones and moves (factory/rig.py, Blender's Python module) - if that fails it stays a statue;
@@ -58,6 +58,45 @@ def trellis(space, picture):
     if not glb or not glb.lower().endswith('.glb'):
         raise RuntimeError('the space gave no GLB file')
     return glb
+
+
+def tripo(picture):
+    """Tripo's own API (openapi.tripo3d.com/v3): upload, image-to-model, wait, download."""
+    import time, urllib.error, urllib.request, uuid
+    key = os.environ.get('TRIPO_KEY')
+    if not key:
+        raise RuntimeError('no TRIPO_KEY secret')
+    base, auth = 'https://openapi.tripo3d.com/v3', {'Authorization': 'Bearer ' + key}
+    def call(path, body=None, raw=None, ctype='application/json'):
+        data = raw if raw is not None else (json.dumps(body).encode() if body is not None else None)
+        req = urllib.request.Request(base + path, data=data, headers={**auth, **({'Content-Type': ctype} if data else {})}, method='POST' if data else 'GET')
+        with urllib.request.urlopen(req, timeout=90) as r:
+            return json.load(r)
+    b = '----algeria' + uuid.uuid4().hex
+    with open(picture, 'rb') as f:
+        pic = f.read()
+    ext = os.path.splitext(picture)[1].lstrip('.').lower() or 'png'
+    form = (f'--{b}\r\nContent-Disposition: form-data; name="file"; filename="guest.{ext}"\r\nContent-Type: image/{ext}\r\n\r\n').encode() + pic + f'\r\n--{b}--\r\n'.encode()
+    token = call('/files', raw=form, ctype='multipart/form-data; boundary=' + b)['data']['file_token']
+    try:
+        task = call('/generation/image-to-model', {'input': token, 'face_limit': 100000})['data']['task_id']
+    except urllib.error.HTTPError as e:
+        if e.code != 400:
+            raise
+        task = call('/generation/image-to-model', {'input': token})['data']['task_id']   # without the detail limit
+    for _ in range(400):   # up to 20 minutes, slower than once a second as Tripo asks
+        time.sleep(3)
+        d = call(f'/tasks/{task}')['data']
+        if d.get('status') == 'success':
+            out = d.get('output') or {}
+            url = out.get('model_url') or out.get('pbr_model') or out.get('model')
+            if not url:
+                raise RuntimeError('finished without a model')
+            urllib.request.urlretrieve(url, 'tripo.glb')
+            return 'tripo.glb'
+        if d.get('status') in ('failed', 'cancelled', 'banned', 'expired'):
+            raise RuntimeError('Tripo: ' + str(d.get('status')))
+    raise RuntimeError('Tripo took too long')
 
 
 def ai3d(picture):
@@ -131,10 +170,10 @@ def main():
                     print('reusing', final, flush=True)
                 else:
                     errors = []
-                    for space in ['3daistudio'] + SPACES:
+                    for space in ['tripo', '3daistudio'] + SPACES:
                         try:
                             print('trying', space, flush=True)
-                            shutil.copy(ai3d(src) if space == '3daistudio' else trellis(space, src), 'raw.glb')
+                            shutil.copy(tripo(src) if space == 'tripo' else ai3d(src) if space == '3daistudio' else trellis(space, src), 'raw.glb')
                             item['space'] = space
                             break
                         except Exception as e:
