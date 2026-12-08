@@ -458,7 +458,7 @@ function buildRoom(r) {
 rooms.forEach(buildRoom);
 
 // ---------- the Djelfa roundabout: a giant pomegranate in the middle of the third city's street; you and the guests go around it ----------
-const PROPS = { 3: { file: 'props/djelfa.glb', lz: -8.5, r: 2.2 } };   // lz: how deep in the room; r: radius of its kerb, in metres
+const PROPS = { 3: { file: 'props/djelfa.json', lz: -8.5, r: 2.2 } };   // lz: how deep in the room; r: radius of its kerb, in metres
 const propsReady = Promise.all(Object.entries(PROPS).map(async ([k, p]) => {
   try {
     const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
