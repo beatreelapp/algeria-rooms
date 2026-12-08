@@ -8,3 +8,5 @@ exclude:
   - render
   - factory
   - README.md
+  - HANDOFF.md
+  - PLAN.md
