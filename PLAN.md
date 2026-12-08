@@ -102,7 +102,9 @@
         - إذا انتهت حصة Hugging Face اليومية تظهر رسالة واضحة (الإعادة غدًا وحدها في الخطوة 6).
      - ✅ الحركات جاهزة في المستودع: factory/anims/UAL1_Standard.glb (مكتبة Quaternius الأولى، CC0، النسخة بلا root motion، 65 عظمة، 43 حركة).
        - للضيوف: Walk_Loop (مشي)، Jog_Fwd_Loop أو Sprint_Loop (جري)، Idle_Loop (وقوف)، Idle_Talking_Loop (عند الباب)، A_TPose (مرجع النقل).
-       - للضحك: Dance_Loop، Crouch_Fwd_Loop (يمشي منحنيًا)، Punch_Jab. مشية الزومبي في المكتبة الثانية (لم تُحمَّل بعد).
+       - للضحك: Dance_Loop، Crouch_Fwd_Loop (يمشي منحنيًا)، Punch_Jab.
+     - ✅ والمكتبة الثانية: factory/anims/UAL2_Standard.glb (CC0، بلا root motion، الهيكل نفسه، 43 حركة):
+       - Zombie_Walk_Fwd_Loop (مشية زومبي)، Zombie_Idle_Loop، Zombie_Scratch، Idle_No_Loop (يهز رأسه: لا)، Idle_TalkingPhone_Loop (يتكلم في الهاتف)، Idle_FoldArms_Loop، Slide_Loop (ينزلق)، Yes.
      4. المصنع: العظام (UniRig وبدائله).
      5. المصنع: يركّب الحركات ويخفف ويضع الضيف؛ زر «اجعله ثلاثي الأبعاد» بجانب صورة كل ضيف، مع شاشة الانتظار.
      6. البدائل وإعادة المحاولة غدًا.
