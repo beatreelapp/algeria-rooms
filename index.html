@@ -70,11 +70,8 @@ h1{font-size:clamp(46px,12vw,72px)}h2{font-size:clamp(34px,9vw,50px)}
 #hud{position:fixed;z-index:5;top:calc(10px + env(safe-area-inset-top));inset-inline:8px;display:flex;flex-wrap:nowrap;gap:6px;align-items:center;pointer-events:none}
 #hud>*{pointer-events:auto}
 #hud button{flex:0 0 auto;min-height:44px;padding:0 9px;border-radius:12px;border:1px solid rgba(255,255,255,.18);background:rgba(12,11,16,.6);color:var(--ink);font:500 15px Tajawal,sans-serif;cursor:pointer;-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
-#healthTag{flex:0 0 90px;display:grid;gap:3px;padding:5px 8px;border-radius:12px;background:rgba(12,11,16,.72);font-size:13px;line-height:1.15;text-align:center;pointer-events:none}
-#healthBar{width:100%;height:6px;appearance:none;border:0;border-radius:6px;overflow:hidden;background:#42242a}
-#healthBar::-webkit-progress-bar{background:#42242a}
-#healthBar::-webkit-progress-value{background:var(--red)}
-#healthBar::-moz-progress-bar{background:var(--red)}
+#healthBar{position:fixed;right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));width:150px;height:20px;z-index:5;pointer-events:none}
+body:not(.render) #hud.hidden + #healthBar{display:none}
 #hud #bMap{border-color:var(--lamp);color:var(--lamp)}
 #roomMap{box-sizing:border-box;width:min(94vw,560px);max-width:94vw;max-height:92dvh;padding:14px;border:1px solid #69584a;border-radius:20px;background:#1a1717;color:var(--ink);overflow:auto}
 #roomMap::backdrop{background:rgba(10,9,13,.78)}
@@ -91,7 +88,7 @@ h1{font-size:clamp(46px,12vw,72px)}h2{font-size:clamp(34px,9vw,50px)}
 .map-dot,.map-arrow{fill:#76e7ed;stroke:#0b2429;stroke-width:.2}
 #hud #bRec{background:var(--red);border-color:var(--red);color:#fff;font-weight:700}
 #roomTag{font:18px/1 Lalezar,Tajawal,sans-serif;padding:11px 12px;border-radius:12px;background:rgba(12,11,16,.6);margin-inline-end:auto;flex:0 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-@media (max-width:480px){#hud{flex-wrap:wrap}#roomTag{flex:1 0 calc(100% - 96px)}}
+@media (max-width:480px){#hud{flex-wrap:wrap}}
 @media (max-width:380px){#hud button{padding:0 7px;font-size:14px}#roomTag{font-size:16px;padding:12px 9px}}
 #recTag{flex:0 0 auto;font:700 16px/1 Tajawal,sans-serif;padding:12px 12px;border-radius:12px;background:var(--red);color:#fff;font-variant-numeric:tabular-nums}
 #act{position:fixed;z-index:5;right:max(18px,env(safe-area-inset-right));bottom:calc(112px + env(safe-area-inset-bottom));width:86px;height:86px;border-radius:50%;border:0;background:var(--lamp);color:#1f1404;font:700 19px Tajawal,sans-serif;box-shadow:0 8px 26px rgba(255,182,72,.35);cursor:pointer}
@@ -127,7 +124,8 @@ body.joyRight #act{right:auto;left:max(18px,env(safe-area-inset-left))}
 body.video #hud,body.video #toast,body.video #act,body.video #joyRest{visibility:hidden}body.video #joy{opacity:0}
 #exitVideo{position:fixed;z-index:9;top:calc(8px + env(safe-area-inset-top));inset-inline-start:8px;width:44px;height:44px;border-radius:50%;border:0;background:rgba(255,255,255,.14);color:#fff;opacity:.3;font-size:22px;cursor:pointer}
 </style>
-<div id="hud" class="ui hidden"><span id="roomTag">البداية</span><div id="healthTag"><span aria-hidden="true">الصحة <b id="healthValue">100</b></span><progress id="healthBar" aria-label="الصحة" value="100" max="100"></progress></div><span id="recTag" class="hidden">● 0:00</span><button id="bMap" aria-haspopup="dialog" aria-controls="roomMap">الخريطة</button><button id="bRec">● سجّل</button><button id="bPause">إيقاف</button><button id="bSnd">صوت</button><button id="bCust">إعدادات</button></div>
+<div id="hud" class="ui hidden"><span id="roomTag">البداية</span><span id="recTag" class="hidden">● 0:00</span><button id="bMap" aria-haspopup="dialog" aria-controls="roomMap">الخريطة</button><button id="bRec">● سجّل</button><button id="bPause">إيقاف</button><button id="bSnd">صوت</button><button id="bCust">إعدادات</button></div>
+<canvas id="healthBar" class="hidden" width="300" height="40" role="meter" aria-label="الصحة" aria-valuemin="0" aria-valuemax="100"></canvas>
 <dialog id="roomMap" aria-labelledby="mapTitle">
   <header><h2 id="mapTitle">خريطة الغرف</h2><button id="bMapClose" class="btn" autofocus>إغلاق</button></header>
   <p id="mapHere"></p>
@@ -245,6 +243,7 @@ import * as THREE from 'three';
 import { createPlayerArms } from './player/arms.js';
 import { createRoomMap } from './player/room-map.js';
 import { createBagThrows } from './player/bag-throws.js';
+import { drawHealthBar } from './player/health-bar.js';
 {
 const $ = s => document.querySelector(s);
 const params = new URLSearchParams(location.search);
@@ -254,7 +253,7 @@ if (RENDER) document.body.classList.add('render');
 const ui = { menu: $('#menu'), win: $('#win'), go: $('#go'), cust: $('#cust'), again: $('#again'), hint: $('#hint'), hud: $('#hud'), roomTag: $('#roomTag'),
   recTag: $('#recTag'), rec: $('#bRec'), pause: $('#bPause'), snd: $('#bSnd'), bCust: $('#bCust'), act: $('#act'), toast: $('#toast'), joy: $('#joy'),
   knob: $('#knob'), joyRest: $('#joyRest'), count: $('#count'), scare: $('#scare'), scareImg: $('#scareImg'), title: $('#title'), fade: $('#fade'),
-  damageFlash: $('#damageFlash'), healthBar: $('#healthBar'), healthValue: $('#healthValue'),
+  damageFlash: $('#damageFlash'), healthBar: $('#healthBar'),
   exitVideo: $('#exitVideo'), wtime: $('#wtime'), wcaught: $('#wcaught') };
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -1218,10 +1217,20 @@ function setReplayDoorLayout(multiple) {
 const FX = { fade: 0, fadeTarget: 0, scare: 0, scareStart: 0 };   // scare: the index + 1 of the guest who caught you
 const BAG_DAMAGE = 20, HIT_COOLDOWN = 0.65, FLASH_DURATION = 0.28;
 let lastBagHit = -Infinity;
+let paintedHealth;
+function paintHealth(value) {
+  if (value === paintedHealth) return;
+  paintedHealth = value;
+  ui.healthBar.classList.toggle('hidden', value === undefined);
+  if (value === undefined) return;
+  ui.healthBar.setAttribute('aria-valuenow', value);
+  drawHealthBar(ui.healthBar, value);
+}
 function setHealth(value) {
+  const changed = G.health !== value;
   G.health = value;
-  ui.healthBar.value = value;
-  ui.healthValue.textContent = value;
+  paintHealth(value);
+  if (changed) ev('health', value);
 }
 function damageFromBag(chaser, time) {
   if (G.busy || time - lastBagHit < HIT_COOLDOWN) return false;
@@ -1509,6 +1518,7 @@ async function startRecording() {
   for (const n of ['3', '2', '1']) { ui.count.textContent = n; await wait(800); }
   ui.count.classList.add('hidden');
   REC = { on: true, t0: performance.now(), lastT: -1, frames: [], events: [], startRoom: playerRoom, settings: snapshotSettings() };
+  ev('health', G.health);
   bagThrows.remember(chasers, (type, value, age) => REC.events.push([r3(age), type, value]));
   for (const c of chasers) if (c.sounding) ev('von', c.idx);
   for (let k = 1; k <= N; k++) { const cs = cityAudio[k]; if (cs && cs.src) ev('cs', [k, r3(cityOffset(cs))]); }   // city sounds already playing
@@ -2174,6 +2184,13 @@ function wavB64(buf) {
   return btoa(bin);
 }
 let grabCanvas = null;
+let healthEvents = [];
+function healthAt(t) {
+  for (let i = healthEvents.length - 1; i >= 0; i--) {
+    if (healthEvents[i][0] <= t) return healthEvents[i][2];
+  }
+  return healthEvents[0]?.[2];
+}
 const titleOpacity = t => t < 0.3 ? t / 0.3 : t < 1.7 ? 1 : Math.max(0, 1 - (t - 1.7) / 0.4);
 function drawOverlays(g, t, s) {   // the same layers the page shows, in the same order
   const W = g.canvas.width, H = g.canvas.height, S = W / innerWidth, op = titleOpacity(t), text = ui.title.textContent;
@@ -2204,6 +2221,8 @@ function drawOverlays(g, t, s) {   // the same layers the page shows, in the sam
 if (RENDER) window.__render = {
   async load(take, base = '') {
     if (take.v !== 2) throw new Error('this take was recorded by an older version of the game');
+    healthEvents = take.events.filter(([, type]) => type === 'health');
+    paintHealth(healthAt(0));
     RT = take; mediaBase = base; decodeCtx = new OfflineAudioContext(2, 44100, 44100);
     const S = take.settings;
     if (GRID !== (S.layout === 'grid')) throw new Error('The renderer was opened with the wrong room layout');
@@ -2229,6 +2248,8 @@ if (RENDER) window.__render = {
     chasers.forEach((c, i) => { c.pos.x = s.ch[i].x; c.pos.z = s.ch[i].z; c.active = !!s.ch[i].on; });
     if (chasers.some(c => c.model)) { const s2 = stateAt(Math.max(0, t - 0.25)); chasers.forEach((c, i) => { const vx = (s.ch[i].x - s2.ch[i].x) / 0.25, vz = (s.ch[i].z - s2.ch[i].z) / 0.25; c.vel = Math.hypot(vx, vz) < 8 ? { x: vx, z: vz } : null; }); }
     camera.position.set(pos.x, pos.y + bob, pos.z); camera.rotation.set(pitch, yaw, 0);
+    s.health = healthAt(t);
+    paintHealth(s.health);
     s.flash = flashOpacity(bagThrows.replayHitAge(t));
     placeChasers(t, s.scare, bagThrows.replayAt(t)); applyFX(s.fade, s.scare, s.scareT, s.flash);
     if (s.scare && !ui.scareImg.complete) await ui.scareImg.decode().catch(() => {});
@@ -2241,9 +2262,15 @@ if (RENDER) window.__render = {
     const src = renderer.domElement;
     if (!grabCanvas) { grabCanvas = document.createElement('canvas'); grabCanvas.width = src.width; grabCanvas.height = src.height; }
     const g = grabCanvas.getContext('2d'), out = [];
+    paintHealth(healthAt(i0 / fps));
+    const healthRect = ui.healthBar.getBoundingClientRect();
+    const scaleX = grabCanvas.width / innerWidth, scaleY = grabCanvas.height / innerHeight;
     for (let i = i0; i < i0 + n; i++) {
       const t = i / fps, s = await this.frame(t);
-      g.drawImage(src, 0, 0, grabCanvas.width, grabCanvas.height); drawOverlays(g, t, s);
+      g.drawImage(src, 0, 0, grabCanvas.width, grabCanvas.height);
+      if (s.health !== undefined) g.drawImage(ui.healthBar,
+        healthRect.x * scaleX, healthRect.y * scaleY, healthRect.width * scaleX, healthRect.height * scaleY);
+      drawOverlays(g, t, s);
       out.push(await blobB64(await new Promise(res => grabCanvas.toBlob(res, 'image/jpeg', q))));
     }
     return out;
