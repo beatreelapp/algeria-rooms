@@ -5,7 +5,7 @@
 1. Takes the skeleton and the moves of the Quaternius Universal Animation Library (CC0, factory/anims/).
 2. Turns the guest to face the same way as the skeleton (its toes point forward).
 3. Stretches the skeleton and its mannequin to the guest: same arm span, same arm height (T-pose).
-4. Transfers the mannequin's body weights and fits stable hand weights to each forearm.
+4. Copies the mannequin's skin weights onto the guest, from the nearest point of the mannequin.
 5. Saves the guest with the skeleton and only the moves the game uses.
 """
 import math
@@ -36,65 +36,6 @@ def select(*objs):
     for o in objs:
         o.select_set(True)
     bpy.context.view_layer.objects.active = objs[0]
-
-
-def smoothstep(value, start, end):
-    t = min(1.0, max(0.0, (value - start) / (end - start)))
-    return t * t * (3 - 2 * t)
-
-
-def fit_hand_weights(guest, arm):
-    """Keep the generated hand together, with a soft transition at the wrist."""
-    to_mesh = guest.matrix_world.inverted() @ arm.matrix_world
-    for side in ('l', 'r'):
-        hand = arm.data.bones['hand_' + side]
-        forearm = arm.data.bones['lowerarm_' + side]
-        wrist = to_mesh @ hand.head_local
-        axis = wrist - to_mesh @ forearm.head_local
-        length = axis.length
-        axis.normalize()
-
-        groups = guest.vertex_groups
-        hand_group = groups.get(hand.name) or groups.new(name=hand.name)
-        arm_group = groups.get(forearm.name) or groups.new(name=forearm.name)
-        finger_groups = [groups[b.name] for b in hand.children_recursive if b.name in groups]
-        finger_indices = {g.index for g in finger_groups}
-        weighted_hand = 0
-
-        for vertex in guest.data.vertices:
-            offset = vertex.co - wrist
-            along = offset.dot(axis) / length
-            across = (offset - axis * (along * length)).length / length
-            weights = {g.group: g.weight for g in vertex.groups if g.weight > 0.0}
-
-            # A single photo rarely reconstructs fingertips at the template bone positions.
-            # Transfer any finger influence to the wrist before fitting the forearm transition.
-            finger_weight = sum(weights.pop(i, 0.0) for i in finger_indices)
-            if finger_weight:
-                weights[hand_group.index] = weights.get(hand_group.index, 0.0) + finger_weight
-
-            if -0.36 < along < 1.55 and across < 0.95:
-                strength = smoothstep(along, -0.36, -0.19)
-                hand_weight = smoothstep(along, -0.19, 0.06)
-                weights = {i: w * (1.0 - strength) for i, w in weights.items()}
-                weights[hand_group.index] = weights.get(hand_group.index, 0.0) + strength * hand_weight
-                weights[arm_group.index] = weights.get(arm_group.index, 0.0) + strength * (1.0 - hand_weight)
-                if hand_weight == 1.0:
-                    weighted_hand += 1
-            elif not finger_weight:
-                continue
-
-            for i in [old.group for old in vertex.groups]:
-                groups[i].remove([vertex.index])
-            for i, weight in weights.items():
-                if weight > 0.0:
-                    groups[i].add([vertex.index], weight, 'REPLACE')
-
-        if not weighted_hand:
-            raise RuntimeError(f'Could not locate the {side} hand in the model. Use a straight T-pose.')
-        for group in reversed(finger_groups):
-            groups.remove(group)
-        print(f'{side} hand: fitted {weighted_hand} vertices to the wrist')
 
 
 def main(inp, out):
@@ -160,9 +101,7 @@ def main(inp, out):
     vs = [v.co.copy() for v in guest.data.vertices]
     span = max(v.x for v in vs) - min(v.x for v in vs)
     tips = [v.z for v in vs if abs(v.x) > 0.42 * span]   # the hands: in a T-pose they are the far ends, at arm height
-    arm_h = sum(tips) / len(tips) if tips else 0.0
-    if not H or span < 0.65 * H or arm_h < 0.64 * H:
-        raise RuntimeError('The rig requires a straight T-pose, with hands near shoulder height.')
+    arm_h = sum(tips) / len(tips) if tips else 0.79 * H
 
     mv = world_verts(man)
     m_span = max(v.x for v in mv) - min(v.x for v in mv)
@@ -187,7 +126,6 @@ def main(inp, out):
     dt.layers_vgroup_select_dst = 'NAME'
     bpy.ops.object.datalayout_transfer(modifier=dt.name)
     bpy.ops.object.modifier_apply(modifier=dt.name)
-    fit_hand_weights(guest, arm)
     bpy.ops.object.vertex_group_limit_total(group_select_mode='ALL', limit=4)
     bpy.ops.object.vertex_group_normalize_all(group_select_mode='ALL', lock_active=False)
 

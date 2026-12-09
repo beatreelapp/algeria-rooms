@@ -962,15 +962,7 @@ function rebuildChasers() {   // one guest object per guest the settings ask for
 let gltfKit = null;
 const loadGltfKit = () => gltfKit || (gltfKit = Promise.all([import('three/addons/loaders/GLTFLoader.js'), import('three/addons/utils/SkeletonUtils.js')]));
 const modelCache = new Map();
-// Upgrade the original static Oran download for players who already have it saved.
-const ORAN_STATIC_MODEL = 'a4cce63548f7daf04031874f0';
 function guestGLTF(ref) {
-  if (ref.h === ORAN_STATIC_MODEL) {
-    return guestGLTF({ path: 'guests3d/oran-walk.glb?v=claude-rig' }).catch(() => cachedGuestGLTF(ref));
-  }
-  return cachedGuestGLTF(ref);
-}
-function cachedGuestGLTF(ref) {
   return cached(modelCache, ref.h || ref.path, async () => {
     const [{ GLTFLoader }] = await loadGltfKit(), loader = new GLTFLoader();
     if (ref.path) return loader.loadAsync(ref.path);
@@ -1005,12 +997,7 @@ function dropModel(c) {
 }
 const STYLES = { auto: 'تلقائية (يمشي أو يجري حسب سرعته)', zombie: 'زومبي', walk: 'مشي', run: 'جري', crouch: 'متسلل منحني', dance: 'يرقص وهو يطاردك' };
 const DEFAULT_STYLES = { 3: ['walk'] };   // walking keeps the head up, so the face shows
-function guestStyle(c) {
-  const guest = R[c.k].guests[c.j] || {};
-  if (STYLES[guest.style]) return guest.style;
-  if (c.k === 2 && guest.model?.h === ORAN_STATIC_MODEL) return 'walk';
-  return (DEFAULT_STYLES[c.k] || [])[c.j] || 'auto';
-}
+const guestStyle = c => { const s = (R[c.k].guests[c.j] || {}).style; return STYLES[s] ? s : (DEFAULT_STYLES[c.k] || [])[c.j] || 'auto'; };
 function moveSet(M, st) {   // the moves for one style, found by their names (Quaternius names first, then any similar name)
   if (M.sets[st]) return M.sets[st];
   const find = (...res) => { for (const re of res) { const a = M.anims.find(x => re.test(x.name)); if (a) { const act = M.mixer.clipAction(a); if (!M.acts.has(act)) { act.play(); act.setEffectiveWeight(0); M.acts.add(act); } return act; } } return null; };
