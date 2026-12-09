@@ -244,6 +244,7 @@ import { createPlayerArms } from './player/arms.js';
 import { createRoomMap } from './player/room-map.js';
 import { createBagThrows } from './player/bag-throws.js';
 import { drawHealthBar } from './player/health-bar.js';
+import { createStartRoomLook, START_ROOM_LOOK } from './player/start-room.js';
 {
 const $ = s => document.querySelector(s);
 const params = new URLSearchParams(location.search);
@@ -655,13 +656,15 @@ function buildRoom(r) {
   const BACK = r.k === 0, glow = (t, i) => lam({ map: t, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: i });   // the start room is the Backrooms
   r.plaster = BACK ? glow(makeTex(256, 256, backroomsWall, 1 / 1.2, 1 / 1.2), 0.18) : lam({ map: makeTex(256, 256, plaster(...(PAL[r.k] || PAL[0])), 1 / 1.6, 1 / 1.6) });
   r.floorMat = BACK ? lam({ map: makeTex(256, 256, backroomsCarpet, 1 / 1.5, 1 / 1.5) }) : r.k <= N ? lam({ color: 0x5a5a5a }) : floorMat;
-  add(rectGeo(-r.w / 2, 0, r.w / 2, r.d), r.floorMat, 0, 0, 0, g).rotation.x = -Math.PI / 2;
+  r.floor = add(rectGeo(-r.w / 2, 0, r.w / 2, r.d), r.floorMat, 0, 0, 0, g);
+  r.floor.rotation.x = -Math.PI / 2;
   const CITY_ROOM = r.k >= 1 && r.k <= N;
   if (CITY_ROOM) {   // the cities have a dusty sky, not a ceiling; the sun is in the middle of it
     const t = picTex(HAZE); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.repeat.set(1 / r.w, 1 / r.d); t.offset.set(0.5, 1);
     r.skyMat = new THREE.MeshBasicMaterial({ map: t, fog: false, toneMapped: false });
   }
-  add(rectGeo(-r.w / 2, -r.d, r.w / 2, 0), BACK ? glow(makeTex(256, 256, ceilingTiles, 1 / 1.2, 1 / 1.2), 0.12) : CITY_ROOM ? r.skyMat : ceilMat, 0, r.h, 0, g).rotation.x = Math.PI / 2;
+  r.ceiling = add(rectGeo(-r.w / 2, -r.d, r.w / 2, 0), BACK ? glow(makeTex(256, 256, ceilingTiles, 1 / 1.2, 1 / 1.2), 0.12) : CITY_ROOM ? r.skyMat : ceilMat, 0, r.h, 0, g);
+  r.ceiling.rotation.x = Math.PI / 2;
   const backDoor = GRID ? (r.exits.back ? 0 : null) : r.k ? -r.ex : null;
   const frontDoor = GRID && r.exits.front ? 0 : null;
   r.walls = {}; r.wallInfo = {}; r.wallArgs = { back: [-r.w / 2, r.w / 2, backDoor, r.h] };
@@ -723,6 +726,7 @@ function buildRoom(r) {
   paintRoom(r);
 }
 rooms.forEach(buildRoom);
+const startRoomLook = GRID ? createStartRoomLook(rooms[0], makeTex, DW, DH) : null;
 
 // ---------- the Djelfa roundabout: a giant pomegranate in the middle of the third city's street; you and the guests go around it ----------
 const PROPS = { 3: { file: 'props/djelfa.json', lz: -8.5, r: 2.2 } };   // lz: how deep in the room; r: radius of its kerb, in metres
@@ -792,6 +796,7 @@ if (GRID) {
     const yaw = horizontal ? -Math.PI / 2 : Math.PI;
     const door = buildDoorLeaf(p, yaw, horizontal ? a.ez : 0, horizontal ? -b.ez : 0, null,
       b.muralMat && link.sideB === 'front' ? b : null);
+    if (link.a === 0 || link.b === 0) startRoomLook.addDoorDetails(door, link.a === 0 ? 1 : -1);
     const redraw = [];
     const plates = [link.b, link.a].map((k, face) => {
       const canvas = document.createElement('canvas'); canvas.width = 384; canvas.height = 112;
@@ -833,6 +838,7 @@ for (const r of rooms) {
     }
   }
 }
+startRoomLook?.setEnabled(!RENDER);
 refreshDoorMats();
 
 // ---------- light ----------
@@ -1506,7 +1512,7 @@ function snapFrame(t) {   // [t, x, z, yaw, pitch, bob, room, fade, scare, scare
   return f.map(r3);
 }
 function snapshotSettings() {
-  return { layout: 'grid', size: G.size, names: names.slice(), showNames: G.showNames, dust: G.dust, relief: G.relief,
+  return { layout: 'grid', startRoomLook: START_ROOM_LOOK, size: G.size, names: names.slice(), showNames: G.showNames, dust: G.dust, relief: G.relief,
     rooms: R.map((x, k) => k === 0 ? null : { wall: x.wall, left: x.left, right: x.right, back: x.back, more: x.more, wallOff: x.wallOff, count: x.count, citySnd: x.citySnd, cityVol: x.cityVol,
       guests: x.guests.slice(0, x.count).map((g, j) => ({ img: g.img, model: g.model === false ? false : g.model || null, turn: g.turn || 0, style: g.style || null, icon: g.icon !== false, snd: g.snd ? Object.assign({}, g.snd, { trim: ((chaserOf(k, j) || {}).trim || g.snd.trim || [0, 0]).map(r3) }) : null })) }) };
 }
@@ -2226,6 +2232,8 @@ if (RENDER) window.__render = {
     RT = take; mediaBase = base; decodeCtx = new OfflineAudioContext(2, 44100, 44100);
     const S = take.settings;
     if (GRID !== (S.layout === 'grid')) throw new Error('The renderer was opened with the wrong room layout');
+    startRoomLook?.setEnabled(S.startRoomLook === START_ROOM_LOOK);
+    refreshDoorMats();
     if (!GRID) setReplayDoorLayout(S.fourDoors === true); G.size = S.size || 2.2; G.showNames = !!S.showNames; applyNames(); G.dust = typeof S.dust === 'number' ? S.dust : 0.5; updateLights(playerRoom); G.relief = typeof S.relief === 'number' ? S.relief : 0;
     S.names.forEach((v, k) => { if (v) names[k] = v; });
     for (let k = 1; k <= N; k++) R[k] = readRoomCfg(S.rooms[k]);
