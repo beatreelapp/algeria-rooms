@@ -249,6 +249,7 @@ import { createStartRoomLook, START_ROOM_LOOK } from './player/start-room.js';
 const $ = s => document.querySelector(s);
 const params = new URLSearchParams(location.search);
 const RENDER = params.has('render');
+const ORAN_DEPTH_PREVIEW = !RENDER && params.get('oran-depth') === '1';
 const GRID = !RENDER || params.get('layout') === 'grid';
 if (RENDER) document.body.classList.add('render');
 const ui = { menu: $('#menu'), win: $('#win'), go: $('#go'), cust: $('#cust'), again: $('#again'), hint: $('#hint'), hud: $('#hud'), roomTag: $('#roomTag'),
@@ -489,6 +490,11 @@ function fitMural(r) {
     syncRelief(m.material);
   }
   syncRelief(r.muralMat);
+  if (r.depthPreviewMat) {
+    r.depthPreviewMat.map = t;
+    r.depthPreviewMat.alphaTest = r.muralMat.alphaTest;
+    r.depthPreviewMat.needsUpdate = true;
+  }
 }
 function paintRoom(r) {   // the far wall glows; the other walls carry the same picture but take the room's light
   setMural(r, r.src.front || muralPlaceholder(r));
@@ -650,6 +656,29 @@ function exitDoorCenters(r, multiple) {
   const local = multiple ? [r.ez, ...r.recessDoors.map(d => d.z)] : [r.ez];
   return local.map(z => r.s * z).sort((a, b) => a - b);
 }
+function buildOranDepthPreview(r) {
+  // Extend the view beyond the existing collision boundary.
+  const depth = 4;
+  r.muralMesh.position.z -= depth;
+  r.frontSky.position.z -= depth;
+
+  const street = rectGeo(-r.w / 2, r.d, r.w / 2, r.d + depth);
+  add(street, r.floorMat, 0, 0, 0, r.g).rotation.x = -Math.PI / 2;
+  const sky = rectGeo(-r.w / 2, -r.d - depth, r.w / 2, -r.d);
+  add(sky, r.skyMat, 0, r.h, 0, r.g).rotation.x = Math.PI / 2;
+
+  r.depthPreviewMat = new THREE.MeshBasicMaterial({ color: 0xdcd6cc, toneMapped: false });
+  for (const side of [-1, 1]) {
+    const facade = new THREE.PlaneGeometry(depth, r.h);
+    const uv = facade.attributes.uv;
+    for (let i = 0; i < uv.count; i++) {
+      uv.setX(i, (side < 0 ? 0 : 0.76) + uv.getX(i) * 0.24);
+    }
+    const wing = add(facade, r.depthPreviewMat, side * r.w / 2, r.h / 2, -r.d - depth / 2, r.g);
+    wing.rotation.y = -side * Math.PI / 2;
+  }
+}
+
 function buildRoom(r) {
   const g = new THREE.Group(); g.position.set(r.ox, 0, r.oz); g.rotation.y = r.yaw; world.add(g); r.g = g;
   const empty = GRID && r.k > 11;
@@ -680,7 +709,7 @@ function buildRoom(r) {
   }
   if (CITY_ROOM) {   // sky behind the walls, seen wherever a picture has no sky of its own
     const sm = (c, rx, ry) => { const t = picTex(c); t.repeat.set(rx, ry); return new THREE.MeshBasicMaterial({ map: t, fog: false, toneMapped: false }); };
-    add(muralGeo(r, false), sm(SKYW.front, 1, 1), 0, r.h / 2, -r.d - 0.05, g);
+    r.frontSky = add(muralGeo(r, false), sm(SKYW.front, 1, 1), 0, r.h / 2, -r.d - 0.05, g);
     const bb = add(wallGeo(...r.wallArgs.back), sm(SKYW.back, 1, 1 / r.h), 0, 0, 0.05, g); bb.rotation.y = Math.PI;
     for (const side of [-1, 1]) {
       const key = side < 0 ? 'left' : 'right';
@@ -714,6 +743,7 @@ function buildRoom(r) {
   }
   r.muralMat = new THREE.MeshBasicMaterial({ color: 0xe8e8e8, toneMapped: false });   // the far picture fades in the dust like a real city
   r.muralMesh = r.walls.front = add(muralGeo(r, false), r.muralMat, 0, r.h / 2, -r.d + 0.004, g);
+  if (ORAN_DEPTH_PREVIEW && r.k === 2 && !r.exits.front) buildOranDepthPreview(r);
   const BY = 3.36;   // the lamps hang at the same height in every room, however high the ceiling
   for (const lz of r.d > 8 ? [-r.d * 0.3, -r.d * 0.72] : [-r.d / 2]) {
     if (!CITY_ROOM) {   // nothing hangs from a sky: under it the light simply comes from above
