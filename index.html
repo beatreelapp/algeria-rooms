@@ -966,7 +966,7 @@ const modelCache = new Map();
 const ORAN_STATIC_MODEL = 'a4cce63548f7daf04031874f0';
 function guestGLTF(ref) {
   if (ref.h === ORAN_STATIC_MODEL) {
-    return guestGLTF({ path: 'guests3d/oran-walk.glb' }).catch(() => cachedGuestGLTF(ref));
+    return guestGLTF({ path: 'guests3d/oran-walk.glb?v=claude-rig' }).catch(() => cachedGuestGLTF(ref));
   }
   return cachedGuestGLTF(ref);
 }
