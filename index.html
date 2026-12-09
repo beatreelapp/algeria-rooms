@@ -237,6 +237,7 @@ setTimeout(function () { if (!window.__ready) window.__fail('تعذّر تحمي
 import * as THREE from 'three';
 import { createPlayerArms } from './player/arms.js';
 import { createRoomMap } from './player/room-map.js';
+import { createBagThrows } from './player/bag-throws.js';
 {
 const $ = s => document.querySelector(s);
 const params = new URLSearchParams(location.search);
@@ -411,6 +412,8 @@ function sunGlow() {   // the sun seen through the dust: no edge, only light
 }
 const streetReady = new Promise(res => new THREE.TextureLoader().load('floors/street.jpg', t => res(t), undefined, () => res(null)));   // the city street under your feet
 const world = new THREE.Group(); scene.add(world);
+const bagThrows = createBagThrows(world, inRoom);
+if (!RENDER) bagThrows.load();
 function add(geo, mat, x = 0, y = 0, z = 0, parent = world) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); parent.add(m); return m; }
 function rectGeo(x0, y0, x1, y1) { const s = new THREE.Shape(); s.moveTo(x0, y0); s.lineTo(x1, y0); s.lineTo(x1, y1); s.lineTo(x0, y1); s.closePath(); return new THREE.ShapeGeometry(s); }
 const doorCenters = value => value == null ? [] : Array.isArray(value) ? value : [value];
@@ -970,7 +973,8 @@ async function loadChaserModel(c) {
     holder.add(root); root.position.y = -box.min.y;
     const sh = new THREE.Mesh(new THREE.PlaneGeometry(h * 0.6, h * 0.6), new THREE.MeshBasicMaterial({ map: SHADOW, transparent: true, depthWrite: false }));
     sh.rotation.x = -Math.PI / 2; sh.position.y = h * 0.004; holder.add(sh); world.add(holder);
-    c.model = { holder, h, mixer: new THREE.AnimationMixer(root), anims: gltf.animations, acts: new Set(), sets: {}, face: null }; c.mesh.visible = false;
+    c.model = { holder, h, mixer: new THREE.AnimationMixer(root), anims: gltf.animations, acts: new Set(), sets: {}, face: null,
+      bagArm: root.getObjectByName('upperarm_r'), bagHand: root.getObjectByName('hand_r') }; c.mesh.visible = false;
   } catch (e) { if (!RENDER && !want.path) toast('تعذّر فتح مجسّم الضيف. تأكد أنه ملف GLB.', 3500); }   // a built-in one may not be made yet: then the picture stays
 }
 function dropModel(c) {
@@ -1212,6 +1216,8 @@ function spawnAt(k) { const r = rooms[k], P = toWorld(r, k ? r.ex : 0, GRID ? -r
   if (GRID && r.prop) P.x += r.prop.r + 0.9; pos.set(P.x, 1.6, P.z); yaw = r.yaw; pitch = 0; }
 function wakeRoom(k, delay) { for (const c of chasers) if (c.k === k && !c.active) activate(c, delay + c.j * 0.6); }
 function respawn(k) {
+  bagThrows.reset();
+  ev('bagReset');
   for (const c of chasers) { deactivate(c); c.pos.copy(c.home); c.room = c.k; c.nav = false; }
   for (const door of movingDoors) { door.target = 0; setDoorT(door, 0); }
   spawnAt(k); playerRoom = k; updateLights(k); setRoomTag(k); wakeRoom(k, 1.4);
@@ -1253,14 +1259,24 @@ function applyFX(fade, scare, scareT) {
 }
 
 // ---------- guests chase you; doors stop them ----------
-function placeChasers(t, scare = 0) {
+function placeChasers(t, scare = 0, bagPose = bagThrows.livePose) {
   for (const c of chasers) {
     const bobY = c.model ? 0 : Math.sin(t * (c.active ? 9 : 2) + c.k + c.j * 1.7) * (c.active ? 0.07 : 0.04);
-    if (c.model) placeModel(c, t);
-    else {
+    const gesture = bagPose(c);
+    if (c.model) {
+      const model = c.model, arm = model.bagArm;
+      if (model.bagPoseApplied) arm.quaternion.copy(model.bagRest);
+      placeModel(c, t);
+      model.bagPoseApplied = !!arm && gesture > 0;
+      if (model.bagPoseApplied) {
+        (model.bagRest ||= new THREE.Quaternion()).copy(arm.quaternion);
+        arm.rotateX(-1.25 * gesture);
+      }
+    } else {
       c.mesh.scale.set(G.size * c.aspect, G.size, 1);
       c.mesh.position.set(c.pos.x, G.size / 2 + 0.1 + bobY, c.pos.z);
       c.mesh.rotation.y = Math.atan2(camera.position.x - c.pos.x, camera.position.z - c.pos.z);
+      c.mesh.rotation.z = -0.07 * gesture;
     }
     const show = c.active && !scare && (R[c.k].guests[c.j] || {}).icon !== false; c.icon.visible = show;   // 🔊 while the guest is shouting; gone at the catch
     if (show) {
@@ -1465,6 +1481,7 @@ async function startRecording() {
   for (const n of ['3', '2', '1']) { ui.count.textContent = n; await wait(800); }
   ui.count.classList.add('hidden');
   REC = { on: true, t0: performance.now(), lastT: -1, frames: [], events: [], startRoom: playerRoom, settings: snapshotSettings() };
+  bagThrows.remember(chasers, (type, value, age) => REC.events.push([r3(age), type, value]));
   for (const c of chasers) if (c.sounding) ev('von', c.idx);
   for (let k = 1; k <= N; k++) { const cs = cityAudio[k]; if (cs && cs.src) ev('cs', [k, r3(cityOffset(cs))]); }   // city sounds already playing
   ui.rec.textContent = '■ أوقف'; ui.recTag.classList.remove('hidden'); G.playing = true;
@@ -2164,7 +2181,7 @@ if (RENDER) window.__render = {
     for (let k = 1; k <= N; k++) if (R[k].citySnd) await loadCitySound(k);
     try { await document.fonts.ready; redrawNames(); } catch (e) {}
     ui.title.textContent = '';   // no title on the video
-    await streetReady; await propsReady; await playerArms.ready;
+    await streetReady; await propsReady; await playerArms.ready; await bagThrows.loadReplay(take.events);
     return { dur: take.dur, guests: chasers.length };
   },
   async frame(t) {
@@ -2177,7 +2194,7 @@ if (RENDER) window.__render = {
     chasers.forEach((c, i) => { c.pos.x = s.ch[i].x; c.pos.z = s.ch[i].z; c.active = !!s.ch[i].on; });
     if (chasers.some(c => c.model)) { const s2 = stateAt(Math.max(0, t - 0.25)); chasers.forEach((c, i) => { const vx = (s.ch[i].x - s2.ch[i].x) / 0.25, vz = (s.ch[i].z - s2.ch[i].z) / 0.25; c.vel = Math.hypot(vx, vz) < 8 ? { x: vx, z: vz } : null; }); }
     camera.position.set(pos.x, pos.y + bob, pos.z); camera.rotation.set(pitch, yaw, 0);
-    placeChasers(t, s.scare); applyFX(s.fade, s.scare, s.scareT);
+    placeChasers(t, s.scare, bagThrows.replayAt(t)); applyFX(s.fade, s.scare, s.scareT);
     if (s.scare && !ui.scareImg.complete) await ui.scareImg.decode().catch(() => {});
     ui.title.style.opacity = titleOpacity(t);
     renderer.render(scene, camera);
@@ -2246,14 +2263,19 @@ rebuildChasers(); updateLights(0);
 const clock = new THREE.Clock();
 if (!RENDER) renderer.setAnimationLoop(() => {
   if (B.job || mapPause) { clock.getDelta(); return; }
-  const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime - mapPausedSeconds;
+  const elapsed = clock.getDelta(), dt = Math.min(elapsed, 0.05), t = clock.elapsedTime - mapPausedSeconds;
   if (G.playing && !G.busy) updatePlayer(dt);
   else if (!started) { yaw = Math.sin(t * 0.2) * 0.22; pitch = 0.04; }
   if (G.playing && !G.busy && G.autoDoors) autoDoors();
   updateDoors(dt);
   const pr = roomAt(pos.x, pos.z, playerRoom); if (pr !== playerRoom) { playerRoom = pr; if (started) onEnterRoom(pr); }
   camera.position.set(pos.x, pos.y + bob, pos.z); camera.rotation.set(pitch, yaw, 0);
-  updateChasers(dt); updateVoices(); updateCitySounds(); placeChasers(t, FX.scare);
+  updateChasers(dt); updateVoices(); updateCitySounds();
+  const throwing = G.playing && !G.busy, room = rooms[playerRoom];
+  if (throwing) bagThrows.prepare(elapsed, chasers, room, pos, ev);
+  placeChasers(t, FX.scare);
+  if (throwing) bagThrows.release(room, pos, G.size, ev);
+  bagThrows.paintLive();
   FX.fade += (FX.fadeTarget - FX.fade) * Math.min(1, dt * 9);
   applyFX(FX.fade, FX.scare, FX.scare ? (performance.now() - FX.scareStart) / 1000 : 0);
   if (REC && REC.on) { const rt = recNow(); if (rt - REC.lastT >= 1 / 30 - 0.002) { REC.frames.push(snapFrame(r3(rt))); REC.lastT = rt; } ui.recTag.textContent = '● ' + fmtDur(rt); if (rt > MAX_REC) stopRecording(); }
