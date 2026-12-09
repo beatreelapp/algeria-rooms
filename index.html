@@ -992,10 +992,12 @@ async function loadChaserModel(c) {
       o.material = Array.isArray(o.material) ? o.material.map(one) : one(o.material); o.frustumCulled = false;
     } });
     root.updateMatrixWorld(true); const box = new THREE.Box3().setFromObject(root, true), h = Math.max(0.01, box.max.y - box.min.y), holder = new THREE.Group();   // measured as posed (bones included)
-    holder.add(root); root.position.y = -box.min.y;
+    const soleSamples = gltf.animations.length ? collectSoleSamples(root, box, h) : [];
+    const grounded = new THREE.Group();
+    holder.add(grounded); grounded.add(root); grounded.position.y = -box.min.y;
     const sh = new THREE.Mesh(new THREE.PlaneGeometry(h * 0.6, h * 0.6), new THREE.MeshBasicMaterial({ map: SHADOW, transparent: true, depthWrite: false }));
     sh.rotation.x = -Math.PI / 2; sh.position.y = h * 0.004; holder.add(sh); world.add(holder);
-    c.model = { holder, h, mixer: new THREE.AnimationMixer(root), anims: gltf.animations, acts: new Set(), sets: {}, face: null,
+    c.model = { holder, grounded, groundY: -box.min.y, soleSamples, h, mixer: new THREE.AnimationMixer(root), anims: gltf.animations, acts: new Set(), sets: {}, face: null,
       bagArm: root.getObjectByName('upperarm_r'), bagHand: root.getObjectByName('hand_r') }; c.mesh.visible = false;
   } catch (e) { if (!RENDER && !want.path) toast('تعذّر فتح مجسّم الضيف. تأكد أنه ملف GLB.', 3500); }   // a built-in one may not be made yet: then the picture stays
 }
@@ -1018,6 +1020,27 @@ function moveSet(M, st) {   // the moves for one style, found by their names (Qu
   if (st === 'dance') { const d = find(/dance/i); Object.assign(S, { move: d || walk, idle: d || idle, door: d }); }
   return (M.sets[st] = S);
 }
+const solePoint = new THREE.Vector3();
+
+function collectSoleSamples(root, box, height) {
+  const samples = [];
+  const cellSize = height / 160;
+  root.traverse(mesh => {
+    if (!mesh.isSkinnedMesh || !mesh.geometry.attributes.position) return;
+    const cells = new Map();
+    const count = mesh.geometry.attributes.position.count;
+    for (let index = 0; index < count; index++) {
+      mesh.getVertexPosition(index, solePoint).applyMatrix4(mesh.matrixWorld);
+      if (solePoint.y > box.min.y + height * 0.1) continue;
+      const key = [solePoint.x, solePoint.y, solePoint.z].map(value => Math.floor(value / cellSize)).join(',');
+      const previous = cells.get(key);
+      if (!previous || solePoint.y < previous.y) cells.set(key, { index, y: solePoint.y });
+    }
+    if (cells.size) samples.push({ mesh, indices: Array.from(cells.values(), cell => cell.index) });
+  });
+  return samples;
+}
+
 function placeModel(c, t) {   // where it stands, where it looks, and how its legs move: all from the time and its speed, so the video shows the same
   const M = c.model, s = G.size / M.h; let vx = 0, vz = 0;
   if (RENDER) { if (c.vel) { vx = c.vel.x; vz = c.vel.z; } }
@@ -1043,6 +1066,17 @@ function placeModel(c, t) {   // where it stands, where it looks, and how its le
   if (mv) { mv.setEffectiveWeight(rest ? moving : 1); mv.time = rest || moving > 0 ? (t * rate) % mv.getClip().duration : 0; }
   if (rest && rest !== mv) { rest.setEffectiveWeight(1 - moving); rest.time = t % rest.getClip().duration; }
   M.mixer.update(0);
+  M.grounded.position.y = M.groundY;
+  if (!mv || moving === 0 || !M.soleSamples.length || !['auto', 'walk', 'run'].includes(st)) return;
+  M.holder.updateMatrixWorld(true);
+  let lowestY = M.holder.position.y;
+  for (const { mesh, indices } of M.soleSamples) {
+    for (const index of indices) {
+      mesh.getVertexPosition(index, solePoint).applyMatrix4(mesh.matrixWorld);
+      lowestY = Math.min(lowestY, solePoint.y);
+    }
+  }
+  M.grounded.position.y += (M.holder.position.y - lowestY) / s;
 }
 async function loadChaserLook(c) {
   const g = R[c.k].guests[c.j] || {}, p = await picOf(g.img, (DEFAULT_GUESTS[c.k] || [])[c.j], 1024);
