@@ -5,6 +5,8 @@ const GESTURE = 0.58;
 const GRAVITY = 3.2;
 const MAX_FLIGHT = 2.4;
 const MAX_BAGS = 8;
+const HIT_RADIUS_SQ = 0.42 ** 2;
+const COLLISION_STEP = 1 / 60;
 
 function pose(age) {
   return age >= 0 && age < GESTURE ? Math.sin(Math.PI * age / GESTURE) : 0;
@@ -30,8 +32,8 @@ function upperBound(entries, time) {
 export function createBagThrows(world, inRoom) {
   const textures = [], sprites = [], active = [], pending = [];
   const point = new THREE.Vector3();
-  let time = 0, asset, chaserState = new WeakMap();
-  let replayBags = [], replayGestures = new Map(), replayResets = [];
+  let time = 0, previousTime = 0, nextBagId = 0, asset, chaserState = new WeakMap();
+  let replayBags = [], replayGestures = new Map(), replayResets = [], replayHits = [];
   function load() {
     asset ||= new THREE.ImageLoader().loadAsync(new URL('../props/bags.webp', import.meta.url).href).then(image => {
       const width = image.width / 4;
@@ -70,10 +72,10 @@ export function createBagThrows(world, inRoom) {
   }
 
   function prepare(dt, chasers, room, player, record) {
+    previousTime = time;
     time += dt;
     pending.length = 0;
     if (!textures.length) return;
-    while (active.length && time - active[0][0] >= MAX_FLIGHT) active.shift();
     for (const chaser of chasers) {
       const dx = player.x - chaser.pos.x, dz = player.z - chaser.pos.z;
       const distance = Math.hypot(dx, dz);
@@ -119,10 +121,36 @@ export function createBagThrows(world, inRoom) {
         }
       }
       const payload = bag.map(value => Math.round(value * 1000) / 1000);
-      active.push([time, payload]);
+      payload.push(nextBagId++);
+      active.push([time, payload, room.k, chaser]);
       record('bagThrow', payload);
     }
     pending.length = 0;
+  }
+
+  function hitsPlayer(bag, from, until, player) {
+    const steps = Math.max(1, Math.ceil((until - from) / COLLISION_STEP));
+    for (let i = 0; i <= steps; i++) {
+      positionAt(bag, from + (until - from) * i / steps, point);
+      if (point.y < 0.25 || point.y > player.y + 0.18) continue;
+      const dx = point.x - player.x, dz = point.z - player.z;
+      if (dx * dx + dz * dz <= HIT_RADIUS_SQ) return true;
+    }
+    return false;
+  }
+
+  function checkHits(room, player, onHit, record) {
+    for (let i = active.length - 1; i >= 0; i--) {
+      const [start, bag, roomId, chaser] = active[i];
+      const age = time - start;
+      const from = Math.max(0, previousTime - start);
+      const until = Math.min(age, bag[7] - 0.001);
+      if (roomId === room.k && from <= until && hitsPlayer(bag, from, until, player)) {
+        const damaged = onHit(chaser);
+        record('bagImpact', [bag[8], damaged]);
+        active.splice(i, 1);
+      } else if (age >= bag[7]) active.splice(i, 1);
+    }
   }
 
   function remember(chasers, record) {
@@ -137,15 +165,28 @@ export function createBagThrows(world, inRoom) {
     replayBags = [];
     replayGestures = new Map();
     replayResets = [];
+    replayHits = [];
+    const impacts = new Map();
     for (const [at, type, value] of events) {
-      if (type === 'bagThrow') replayBags.push([at, value]);
+      if (type === 'bagImpact') {
+        impacts.set(value[0], at);
+        if (value[1]) replayHits.push([at]);
+      }
+    }
+    for (const [at, type, value] of events) {
+      if (type === 'bagThrow') {
+        const impact = impacts.get(value[8]);
+        const bag = impact === undefined ? value : value.slice();
+        if (impact !== undefined) bag[7] = Math.min(bag[7], impact - at);
+        replayBags.push([at, bag]);
+      }
       if (type === 'bagReset') replayResets.push([at]);
       if (type === 'bagGesture') {
         if (!replayGestures.has(value)) replayGestures.set(value, []);
         replayGestures.get(value).push([at]);
       }
     }
-    for (const entries of [replayBags, replayResets, ...replayGestures.values()]) entries.sort((a, b) => a[0] - b[0]);
+    for (const entries of [replayBags, replayResets, replayHits, ...replayGestures.values()]) entries.sort((a, b) => a[0] - b[0]);
     if (replayBags.length) await load();
   }
 
@@ -167,7 +208,8 @@ export function createBagThrows(world, inRoom) {
     paint(active, time);
   }
 
-  return { load, prepare, release, remember, loadReplay, replayAt, reset,
+  return { load, prepare, release, checkHits, remember, loadReplay, replayAt, reset,
+    replayHitAge: at => at - (replayHits[upperBound(replayHits, at) - 1]?.[0] ?? -Infinity),
     livePose: chaser => pose(time - chaserState.get(chaser)?.start),
     paintLive: () => paint(active, time) };
 }
