@@ -217,7 +217,9 @@ import * as THREE from 'three';
 import { createPlayerArms } from './player/arms.js';
 {
 const $ = s => document.querySelector(s);
-const RENDER = new URLSearchParams(location.search).has('render');
+const params = new URLSearchParams(location.search);
+const RENDER = params.has('render');
+const GRID = !RENDER || params.get('layout') === 'grid';
 if (RENDER) document.body.classList.add('render');
 const ui = { menu: $('#menu'), win: $('#win'), go: $('#go'), cust: $('#cust'), again: $('#again'), hint: $('#hint'), hud: $('#hud'), roomTag: $('#roomTag'),
   recTag: $('#recTag'), rec: $('#bRec'), pause: $('#bPause'), snd: $('#bSnd'), bCust: $('#bCust'), act: $('#act'), toast: $('#toast'), joy: $('#joy'),
@@ -249,10 +251,31 @@ const PAL = [['#3a3a42', '#303038'], ['#dfe3e8', '#cdd6e0'], ['#c9b48f', '#b8a27
 // each room has its own frame: origin at the middle of its entry wall, walking towards its local -z
 let REC = null;   // the take being recorded
 const RECESS_DEPTH = 1.9;
-const rooms = [], doors = [], sideDoors = [];   // door k leads into room k
+const rooms = [], doors = [], sideDoors = [], gridLinks = [];   // door k leads into room k
 function toWorld(r, lx, lz) { return { x: r.ox + lx * r.c + lz * r.n, z: r.oz - lx * r.n + lz * r.c }; }
 function toLocal(r, x, z) { const dx = x - r.ox, dz = z - r.oz; return { x: r.c * dx - r.n * dz, z: r.n * dx + r.c * dz }; }
-{
+if (GRID) {
+  const map = [[12, 1, 2, 3, 13], [4, 5, 0, 6, 7], [14, 8, 9, 10, 15]];
+  const w = 9, d = 18;
+  function room(k, row, column) {
+    return { k, w, d, h: 6, yaw: 0, s: 1, c: 1, n: 0, ex: 0, ez: -d / 2,
+      ox: (column - 2) * w, oz: row * d, wallOff: 0.5,
+      src: { front: null, left: null, right: null, back: null }, recessDoors: [], exits: {} };
+  }
+  function link(a, sideA, b, sideB) {
+    const link = { a, b, sideA, sideB };
+    gridLinks.push(link);
+    rooms[a].exits[sideA] = rooms[b].exits[sideB] = link;
+  }
+  map.forEach((row, i) => row.forEach((k, j) => { rooms[k] = room(k, i, j); }));
+  rooms[11] = room(11, 3, 3);
+  map.forEach((row, i) => row.forEach((k, j) => {
+    if (j + 1 < row.length) link(k, 'right', row[j + 1], 'left');
+    if (i + 1 < map.length) link(k, 'back', map[i + 1][j], 'front');
+  }));
+  link(10, 'back', 11, 'front');
+  for (let k = 12; k <= 15; k++) names[k] = 'غرفة فارغة';
+} else {
   let yaw = 0;
   for (let k = 0; k <= 11; k++) {
     const w = WID[k], d = DEP[k], s = Math.abs(yaw) < 1e-6 ? 1 : -1;   // s: the side wall that holds the exit door
@@ -470,9 +493,18 @@ function setWallGeo(r, side, grid) {
   const m = r.walls[side]; if (!!m.userData.grid === grid) return;
   m.geometry.dispose(); m.geometry = (grid ? gridWallGeo : wallGeo)(...r.wallArgs[side]); m.userData.grid = grid;
 }
+function muralGeo(r, grid) {
+  if (!GRID || !r.exits.front) {
+    return grid ? new THREE.PlaneGeometry(r.w, r.h, Math.ceil(r.w / RSTEP), Math.ceil(r.h / RSTEP)) : new THREE.PlaneGeometry(r.w, r.h);
+  }
+  const geo = (grid ? gridWallGeo : wallGeo)(-r.w / 2, r.w / 2, 0, r.h);
+  const uv = geo.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / r.w + 0.5, uv.getY(i) / r.h);
+  return geo.translate(0, -r.h / 2, 0);
+}
 function setMuralGeo(r, grid) {
   const m = r.muralMesh; if (!m || !!m.userData.grid === grid) return;
-  m.geometry.dispose(); m.geometry = grid ? new THREE.PlaneGeometry(r.w, r.h, Math.ceil(r.w / RSTEP), Math.ceil(r.h / RSTEP)) : new THREE.PlaneGeometry(r.w, r.h);
+  m.geometry.dispose(); m.geometry = muralGeo(r, grid);
   if (grid) { m.geometry.computeBoundingSphere(); m.geometry.boundingSphere.radius += 1.6; } m.userData.grid = grid;
 }
 function normalFromDepth(d) {   // which way each bit of the bent wall faces, so the light from above brightens ledges and shades what is under them
@@ -516,7 +548,7 @@ function applyRelief(r) {   // walls whose picture has a depth map bend; the doo
   r.hasRelief = false;
   const ms = r.muralSrc; if (r.muralMat) clearRelief(r.muralMat);
   const muralOn = !!(r.muralMat && ms && ms._depthC && r.muralMat.map); setMuralGeo(r, muralOn);
-  if (muralOn) { addRelief(r.muralMat, ms._depthC, null, -r.w / 2, r.w / 2); r.hasRelief = true; }
+  if (muralOn) { addRelief(r.muralMat, ms._depthC, GRID && r.exits.front ? 0 : null, -r.w / 2, r.w / 2); r.hasRelief = true; }
   for (const side of ['left', 'right', 'back']) {
     const m = r.walls[side], src = r.src[side] || r.src.front;
     if (!src || !src._depthC || m.material === r.plaster) continue;
@@ -555,6 +587,23 @@ function fitDepth(d, src) {   // the depth map, padded like its picture (a few c
 }
 function refreshDoorMats() {   // each face of a door shows the wall it sits in, so a closed door disappears into its wall
   const flat = m => m.userData.flat || m;
+  if (GRID) {
+    for (const door of doors) if (door) {
+      for (const [k, wall, index] of [[door.a, door.sideA, 4], [door.b, door.sideB, 5]]) {
+        const r = rooms[k];
+        door.leaf.material[index] = flat(r.walls[wall].material);
+        if (wall === 'front' && r.muralMat) {
+          const material = r.muralMat.userData.doorFlat ||= new THREE.MeshBasicMaterial({ toneMapped: false });
+          material.map = r.muralMat.map;
+          material.color.copy(r.muralMat.color);
+          material.alphaTest = r.muralMat.alphaTest;
+          material.needsUpdate = true;
+          door.leaf.material[index] = material;
+        }
+      }
+    }
+    return;
+  }
   for (const d of doors) if (d) {
     d.leaf.material[4] = flat(rooms[d.k - 1].walls[d.side].material);
     d.leaf.material[5] = flat(rooms[d.k].walls.back.material);
@@ -570,8 +619,9 @@ function exitDoorCenters(r, multiple) {
 }
 function buildRoom(r) {
   const g = new THREE.Group(); g.position.set(r.ox, 0, r.oz); g.rotation.y = r.yaw; world.add(g); r.g = g;
+  const empty = GRID && r.k > 11;
   const BACK = r.k === 0, glow = (t, i) => lam({ map: t, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: i });   // the start room is the Backrooms
-  r.plaster = BACK ? glow(makeTex(256, 256, backroomsWall, 1 / 1.2, 1 / 1.2), 0.18) : lam({ map: makeTex(256, 256, plaster(...PAL[r.k]), 1 / 1.6, 1 / 1.6) });
+  r.plaster = BACK ? glow(makeTex(256, 256, backroomsWall, 1 / 1.2, 1 / 1.2), 0.18) : lam({ map: makeTex(256, 256, plaster(...(PAL[r.k] || PAL[0])), 1 / 1.6, 1 / 1.6) });
   r.floorMat = BACK ? lam({ map: makeTex(256, 256, backroomsCarpet, 1 / 1.5, 1 / 1.5) }) : r.k <= N ? lam({ color: 0x5a5a5a }) : floorMat;
   add(rectGeo(-r.w / 2, 0, r.w / 2, r.d), r.floorMat, 0, 0, 0, g).rotation.x = -Math.PI / 2;
   const CITY_ROOM = r.k >= 1 && r.k <= N;
@@ -580,12 +630,14 @@ function buildRoom(r) {
     r.skyMat = new THREE.MeshBasicMaterial({ map: t, fog: false, toneMapped: false });
   }
   add(rectGeo(-r.w / 2, -r.d, r.w / 2, 0), BACK ? glow(makeTex(256, 256, ceilingTiles, 1 / 1.2, 1 / 1.2), 0.12) : CITY_ROOM ? r.skyMat : ceilMat, 0, r.h, 0, g).rotation.x = Math.PI / 2;
-  r.walls = {}; r.wallInfo = {}; r.wallArgs = { back: [-r.w / 2, r.w / 2, r.k ? -r.ex : null, r.h] };
-  r.walls.back = add(wallGeo(-r.w / 2, r.w / 2, r.k ? -r.ex : null, r.h), r.plaster, 0, 0, 0, g); r.walls.back.rotation.y = Math.PI;
+  const backDoor = GRID ? (r.exits.back ? 0 : null) : r.k ? -r.ex : null;
+  const frontDoor = GRID && r.exits.front ? 0 : null;
+  r.walls = {}; r.wallInfo = {}; r.wallArgs = { back: [-r.w / 2, r.w / 2, backDoor, r.h] };
+  r.walls.back = add(wallGeo(...r.wallArgs.back), r.plaster, 0, 0, 0, g); r.walls.back.rotation.y = Math.PI;
   r.wallInfo.back = { x0: -r.w / 2, L: r.w };
   for (const side of [-1, 1]) {
     const door = r.k < 11 && side === r.s, key = side < 0 ? 'left' : 'right';
-    const centers = door ? exitDoorCenters(r, true) : null;
+    const centers = GRID ? (r.exits[key] ? side * r.ez : null) : door ? exitDoorCenters(r, true) : null;
     r.wallArgs[key] = side < 0 ? [0, r.d, centers, r.h] : [-r.d, 0, centers, r.h];
     const geo = wallGeo(...r.wallArgs[key]);
     r.walls[key] = add(geo, r.plaster, side * r.w / 2, 0, 0, g); r.walls[key].rotation.y = -side * Math.PI / 2;
@@ -593,8 +645,8 @@ function buildRoom(r) {
   }
   if (CITY_ROOM) {   // sky behind the walls, seen wherever a picture has no sky of its own
     const sm = (c, rx, ry) => { const t = picTex(c); t.repeat.set(rx, ry); return new THREE.MeshBasicMaterial({ map: t, fog: false, toneMapped: false }); };
-    add(new THREE.PlaneGeometry(r.w, r.h), sm(SKYW.front, 1, 1), 0, r.h / 2, -r.d - 0.05, g);
-    const bb = add(wallGeo(-r.w / 2, r.w / 2, r.k ? -r.ex : null, r.h), sm(SKYW.back, 1, 1 / r.h), 0, 0, 0.05, g); bb.rotation.y = Math.PI;
+    add(muralGeo(r, false), sm(SKYW.front, 1, 1), 0, r.h / 2, -r.d - 0.05, g);
+    const bb = add(wallGeo(...r.wallArgs.back), sm(SKYW.back, 1, 1 / r.h), 0, 0, 0.05, g); bb.rotation.y = Math.PI;
     for (const side of [-1, 1]) {
       const key = side < 0 ? 'left' : 'right';
       const geo = wallGeo(...r.wallArgs[key]);
@@ -602,7 +654,7 @@ function buildRoom(r) {
       if (side === r.s) r.exitSky = m;
     }
   }
-  if (r.k < 11) {   // the green exit sign above the next door, with a soft green glow, so the hidden door is easy to find
+  if (!GRID && r.k < 11) {   // the green exit sign above the next door, with a soft green glow, so the hidden door is easy to find
     const sy = Math.min(DH + 0.45, r.h - 0.2), sign = add(new THREE.PlaneGeometry(0.62, 0.31), EXIT_MAT, r.s * (r.w / 2 - 0.015), sy, r.ez, g);
     sign.rotation.y = -r.s * Math.PI / 2;
     r.exitSign = sign;
@@ -610,15 +662,23 @@ function buildRoom(r) {
     const D = toWorld(r, r.s * (r.w / 2 - 0.5), r.ez); r.doorLamp = new THREE.Vector3(D.x, sy, D.z);
   }
   r.lamps = []; r.bulbs = [];
-  if (BACK) {   // a plain far wall, and buzzing light panels in the ceiling
-    add(wallGeo(-r.w / 2, r.w / 2, null, r.h), r.plaster, 0, 0, -r.d, g); r.muralMat = null;
+  if (BACK || empty) {
+    r.walls.front = add(wallGeo(-r.w / 2, r.w / 2, frontDoor, r.h), r.plaster, 0, 0, -r.d, g);
+    r.muralMat = null;
+    if (empty) {
+      for (const fraction of [0.25, 0.75]) {
+        const P = toWorld(r, 0, -r.d * fraction);
+        r.lamps.push(new THREE.Vector3(P.x, r.h - 1.8, P.z));
+      }
+      return;
+    }
     const panel = new THREE.MeshBasicMaterial({ color: 0xfff3c4 });
     for (const lz of [-1.6, -4, -6.4]) for (const lx of [-1.8, 1.8]) { const m = add(new THREE.PlaneGeometry(1.2, 0.6), panel.clone(), lx, r.h - 0.005, lz, g); m.rotation.x = Math.PI / 2; r.bulbs.push(m); }
     for (const lz of [-2.2, -5.6]) { const L = toWorld(r, 0, lz); r.lamps.push(new THREE.Vector3(L.x, r.h - 0.35, L.z)); }
     paintRoom(r); return;
   }
   r.muralMat = new THREE.MeshBasicMaterial({ color: 0xe8e8e8, toneMapped: false });   // the far picture fades in the dust like a real city
-  r.muralMesh = add(new THREE.PlaneGeometry(r.w, r.h), r.muralMat, 0, r.h / 2, -r.d + 0.004, g);
+  r.muralMesh = r.walls.front = add(muralGeo(r, false), r.muralMat, 0, r.h / 2, -r.d + 0.004, g);
   const BY = 3.36;   // the lamps hang at the same height in every room, however high the ceiling
   for (const lz of r.d > 8 ? [-r.d * 0.3, -r.d * 0.72] : [-r.d / 2]) {
     if (!CITY_ROOM) {   // nothing hangs from a sky: under it the light simply comes from above
@@ -661,7 +721,7 @@ streetReady.then(t => {   // the street spans the width of each city room and re
 });
 
 // ---------- doors: hidden in the wall, known by their dark edges and the light under them ----------
-function buildDoorLeaf(P, yaw, frontX, backX) {
+function buildDoorLeaf(P, yaw, frontX, backX, frontMural, backMural) {
   const g = new THREE.Group(); g.position.set(P.x, 0, P.z); g.rotation.y = yaw; world.add(g);
   const E = 0.06;   // dark edges around the opening, wide enough to see the door from far
   add(new THREE.BoxGeometry(E, DH + E, 0.1), edgeMat, -DW / 2 - E / 2, (DH + E) / 2, 0, g);
@@ -672,7 +732,11 @@ function buildDoorLeaf(P, yaw, frontX, backX) {
   const pivot = new THREE.Group(); pivot.position.set(-DW / 2, 0, -0.025); g.add(pivot);
   const LW = DW - 0.01, LH = DH - 0.005, geo = new THREE.BoxGeometry(LW, LH, 0.04), uv = geo.attributes.uv;
   const front = frontX - LW / 2, back = backX - LW / 2;   // the faces use the coordinates of the walls they sit in (vertices 16-19: this side, 20-23: the next room's side)
-  for (let i = 16; i < 24; i++) uv.setXY(i, (i < 20 ? front : back) + uv.getX(i) * LW, 0.0025 + uv.getY(i) * LH);
+  for (let i = 16; i < 24; i++) {
+    const outward = i < 20, mural = outward ? frontMural : backMural;
+    const u = (outward ? front : back) + uv.getX(i) * LW, v = 0.0025 + uv.getY(i) * LH;
+    uv.setXY(i, mural ? u / mural.w + 0.5 : u, mural ? v / mural.h : v);
+  }
   const leaf = add(geo, [edgeMat, edgeMat, edgeMat, edgeMat, edgeMat, edgeMat], LW / 2 + 0.005, LH / 2 + 0.0025, 0, pivot);
   return { p: P, g, pivot, leaf, slits, t: 0, target: 0 };
 }
@@ -688,7 +752,36 @@ function buildDoor(k) {
     redraw: () => { drawPlate(pc.getContext('2d'), pc.width, pc.height, names[k]); pt.needsUpdate = true; } };
   doors[k].redraw();
 }
-for (let k = 1; k <= 11; k++) buildDoor(k);
+if (GRID) {
+  for (const link of gridLinks) {
+    const a = rooms[link.a], b = rooms[link.b];
+    const horizontal = link.sideA === 'right';
+    const p = horizontal ? toWorld(a, a.w / 2, a.ez) : toWorld(a, 0, 0);
+    const yaw = horizontal ? -Math.PI / 2 : Math.PI;
+    const door = buildDoorLeaf(p, yaw, horizontal ? a.ez : 0, horizontal ? -b.ez : 0, null,
+      b.muralMat && link.sideB === 'front' ? b : null);
+    const redraw = [];
+    const plates = [link.b, link.a].map((k, face) => {
+      const canvas = document.createElement('canvas'); canvas.width = 384; canvas.height = 112;
+      const map = new THREE.CanvasTexture(canvas); map.colorSpace = THREE.SRGBColorSpace;
+      const material = lam({ map, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.3 });
+      const plate = add(new THREE.PlaneGeometry(0.84, 0.245), material, 0, DH + 0.3, face ? -0.013 : 0.013, door.g);
+      plate.rotation.y = face ? Math.PI : 0;
+      plate.visible = false;
+      redraw.push(() => { drawPlate(canvas.getContext('2d'), canvas.width, canvas.height, names[k]); map.needsUpdate = true; });
+      return plate;
+    });
+    Object.assign(link, door, { k: doors.length || 1, nrm: horizontal ? { x: 1, z: 0 } : { x: 0, z: 1 },
+      plates, redraw: () => redraw.forEach(draw => draw()) });
+    doors[link.k] = link;
+    link.redraw();
+    if (link.b === 11) {
+      add(new THREE.PlaneGeometry(0.62, 0.31), EXIT_MAT, 0, DH + 0.35, 0.015, door.g);
+      a.exitSign = door.g;
+      a.doorLamp = new THREE.Vector3(p.x, DH + 0.35, p.z - 0.5);
+    }
+  }
+} else for (let k = 1; k <= 11; k++) buildDoor(k);
 for (const r of rooms) {
   for (const recess of r.recessDoors) {
     const P = toWorld(r, r.s * r.w / 2, recess.z);
@@ -715,7 +808,8 @@ scene.add(new THREE.HemisphereLight(0xe8d6b4, 0x4a3c2a, 0.6));
 const bulbs = [0, 1, 2, 3].map(() => { const l = new THREE.PointLight(0xffd59a, 9, 15, 2); l.base = 9; scene.add(l); return l; });
 const doorLight = new THREE.PointLight(0x6cff9a, 3.5, 5, 2); scene.add(doorLight);   // green, from the exit sign
 function updateLights(pr) {   // the lamps of this room and the next one; the small lamp above this room's exit
-  const spots = []; for (const k of [pr, pr + 1]) if (rooms[k]) for (const p of rooms[k].lamps) spots.push([p, k === 11 ? 20 : 9]);
+  const neighbor = GRID ? Object.values(rooms[pr].exits).map(d => d.a === pr ? d.b : d.a) : [pr + 1];
+  const spots = []; for (const k of [pr, ...neighbor]) if (rooms[k]) for (const p of rooms[k].lamps) spots.push([p, k === 11 ? 20 : 9]);
   bulbs.forEach((b, i) => { if (spots[i]) { b.position.copy(spots[i][0]); b.base = spots[i][1]; } else b.base = 0; });
   if (rooms[pr].exitSign?.visible) { doorLight.position.copy(rooms[pr].doorLamp); doorLight.visible = true; } else doorLight.visible = false;
   if (humGain) humGain.gain.setTargetAtTime(pr === 0 ? HUM : 0, actx.currentTime, 0.3);
@@ -781,8 +875,8 @@ function stripDepth(strip, cs, ds) {   // their depth maps side by side in the s
   strip._parts.forEach(([x, w], i) => { const d = ds[i] && fitDepth(ds[i], cs[i]); if (d) g.drawImage(d, Math.round(x * c.width), 0, Math.round(w * c.width), c.height); });
   return c;
 }
-function redrawNames() { for (const d of doors) if (d) d.redraw(); }
-function applyNames() { for (const d of doors) if (d) for (const m of d.plates) m.visible = !!G.showNames; }   // names over the doors: off unless asked for
+function redrawNames() { for (const d of doors) d?.redraw?.(); }
+function applyNames() { for (const d of doors) if (d?.plates) for (const m of d.plates) m.visible = !!G.showNames; }   // names over the doors: off unless asked for
 try { document.fonts.load('400 40px Lalezar').then(redrawNames).catch(() => {}); } catch (e) {}
 
 // ---------- guests: 1 to 5 per city, each from its own corner ----------
@@ -964,7 +1058,15 @@ function setQuiet(q) {   // the settings and the take sheet are silent; the 'lis
 }
 const VREF = 2, VROLL = 1.8, VVOL = 1.5;   // near: loud, far: almost gone (the same numbers make the video's sound)
 const voiceGain = d => VVOL * VREF / (VREF + VROLL * Math.max(0, d - VREF));
-const wallBetween = (ra, rb, doorT) => ra !== rb && (Math.abs(ra - rb) > 1 || doorT(Math.max(ra, rb)) < 0.5);   // a closed door between guest and you
+function connectingDoor(a, b) {
+  if (GRID) return Object.values(rooms[a].exits).find(d => d.a === b || d.b === b);
+  return Math.abs(a - b) === 1 ? doors[Math.max(a, b)] : undefined;
+}
+const wallBetween = (ra, rb, doorT) => {
+  if (ra === rb) return false;
+  const door = connectingDoor(ra, rb);
+  return !door || doorT(door.k) < 0.5;
+};   // a closed door between guest and you
 function addVoice(c) {
   c.voice = new THREE.PositionalAudio(listener); c.voice.setRefDistance(VREF); c.voice.setRolloffFactor(VROLL);
   c.filter = actx.createBiquadFilter(); c.filter.type = 'lowpass'; c.filter.frequency.value = 20000; c.voice.setFilter(c.filter); c.blk = false;
@@ -1015,7 +1117,8 @@ const cityState = k => cityAudio[k] || (cityAudio[k] = { buf: null, trim: [0, 0]
 function cityMix(k, pr, doorT, duck) {   // [volume, muffle] of city k's sound when you are in room pr
   const v = (R[k].cityVol ?? 0.6) * CITY_GAIN;
   if (k === pr) return [v * duck, 20000];
-  if (Math.abs(k - pr) === 1) return doorT(Math.max(k, pr)) > 0.5 ? [v * 0.35, 900] : [v * 0.15, 400];
+  const door = connectingDoor(k, pr);
+  if (door) return doorT(door.k) > 0.5 ? [v * 0.35, 900] : [v * 0.15, 400];
   return [0, 400];
 }
 function duckFor(px, pz, pr, each) {   // a guest coming close pushes the city sound down, so its voice stays clear
@@ -1083,19 +1186,19 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 let toastTimer;
 function toast(msg, ms) { ui.toast.textContent = msg; ui.toast.style.opacity = 1; clearTimeout(toastTimer); toastTimer = setTimeout(() => { ui.toast.style.opacity = 0; }, ms); }
 function setRoomTag(k) { ui.roomTag.textContent = k === 0 ? 'البداية' : k === 11 ? 'الصحراء' : names[k]; }
-function spawnAt(k) { const r = rooms[k], P = toWorld(r, k ? r.ex : 0, k ? -1.0 : -1.2); pos.set(P.x, 1.6, P.z); yaw = r.yaw; pitch = 0; }
+function spawnAt(k) { const r = rooms[k], P = toWorld(r, k ? r.ex : 0, GRID ? -r.d / 2 : k ? -1.0 : -1.2);
+  if (GRID && r.prop) P.x += r.prop.r + 0.9; pos.set(P.x, 1.6, P.z); yaw = r.yaw; pitch = 0; }
 function wakeRoom(k, delay) { for (const c of chasers) if (c.k === k && !c.active) activate(c, delay + c.j * 0.6); }
 function respawn(k) {
   for (const c of chasers) { deactivate(c); c.pos.copy(c.home); c.room = c.k; c.nav = false; }
-  for (let i = Math.max(1, k); i <= 11; i++) { const d = doors[i]; d.t = d.target = 0; d.pivot.rotation.y = 0; }
-  for (const door of sideDoors) { door.target = 0; setDoorT(door, 0); }
+  for (const door of movingDoors) { door.target = 0; setDoorT(door, 0); }
   spawnAt(k); playerRoom = k; updateLights(k); setRoomTag(k); wakeRoom(k, 1.4);
 }
 function onEnterRoom(k) {
   updateLights(k); setRoomTag(k);
   if (k === 11) { win(); return; }
   wakeRoom(k, 0.7);
-  for (const o of chasers) if (o.active && k - o.room >= 2) deactivate(o);
+  for (const o of chasers) if (o.active && (GRID ? o.room !== k && !connectingDoor(o.room, k) : k - o.room >= 2)) deactivate(o);
 }
 async function caught(c) {
   if (G.busy) return; G.busy = true; G.catches++;
@@ -1153,7 +1256,9 @@ function updateChasers(dt) {
     if (c.wait > 0) { c.wait -= dt; continue; }
     let tx = pos.x, tz = pos.z; c.nav = false;
     if (c.room !== playerRoom) {   // a guest never leaves its own city: it waits at the door you left by, shouts, then goes quiet
-      const ahead = playerRoom > c.room, d = doors[ahead ? c.room + 1 : c.room], sgn = ahead ? -1 : 1;
+      const ahead = playerRoom > c.room;
+      const d = GRID ? connectingDoor(c.room, playerRoom) : doors[ahead ? c.room + 1 : c.room];
+      const sgn = (GRID && d ? d.a === c.room : ahead) ? -1 : 1;
       if (d) { tx = d.p.x + d.nrm.x * 0.8 * sgn; tz = d.p.z + d.nrm.z * 0.8 * sgn; } else { tx = c.pos.x; tz = c.pos.z; }
       c.blocked += dt; if (c.blocked > 2.2) deactivate(c);
     } else c.blocked = 0;
@@ -1191,6 +1296,7 @@ function updateDoors(dt) {
   for (const d of movingDoors) if (d.t !== d.target) setDoorT(d, d.target > d.t ? Math.min(1, d.t + dt * 2.6) : Math.max(0, d.t - dt * 2.6));
 }
 function nearbyDoors() {
+  if (GRID) return Object.values(rooms[playerRoom].exits);
   return [doors[playerRoom], doors[playerRoom + 1], ...rooms[playerRoom].recessDoors].filter(Boolean);
 }
 function occupiedRecess(d) {
@@ -1253,7 +1359,29 @@ const endPtr = e => {
 };
 cv.addEventListener('pointerup', endPtr); cv.addEventListener('pointercancel', endPtr);
 
+function constrainGrid(nx, nz) {
+  const r = rooms[playerRoom], next = toLocal(r, nx, nz), current = toLocal(r, pos.x, pos.z);
+  const pad = 0.28 + reliefPad(r);
+  const limits = [
+    ['left', 'x', 'z', -1, r.w / 2, r.ez],
+    ['right', 'x', 'z', 1, r.w / 2, r.ez],
+    ['front', 'z', 'x', -1, r.d, 0],
+    ['back', 'z', 'x', 1, 0, 0]
+  ];
+  for (const [side, axis, across, sign, edge, center] of limits) {
+    const d = r.exits[side];
+    if (next[axis] * sign <= edge - pad) continue;
+    const through = d?.t > 0.55 && (Math.abs(next[across] - center) < 0.42 ||
+      (current[axis] * sign > edge - pad && Math.abs(current[across] - center) <= 0.42));
+    if (through) next[across] = Math.max(center - 0.42, Math.min(center + 0.42, next[across]));
+    else next[axis] = (edge - pad) * sign;
+  }
+  if (r.prop) [next.x, next.z] = pushOut({ x: r.prop.lx, z: r.prop.lz }, next.x, next.z, r.prop.r + 0.3);
+  const P = toWorld(r, next.x, next.z);
+  return [P.x, P.z];
+}
 function constrain(nx, nz) {     // in the room's own frame: walls stop you, an open door lets you through
+  if (GRID) return constrainGrid(nx, nz);
   const r = rooms[playerRoom], l = toLocal(r, nx, nz), fd = r.k ? doors[r.k] : null, bd = r.k < 11 ? doors[r.k + 1] : null, rp = reliefPad(r), W2 = r.w / 2 - 0.3 - rp;
   let x = l.x, z = l.z;
   const thrF = fd && fd.t > 0.55 && Math.abs(x - r.ex) < 0.42, thrB = bd && bd.t > 0.55 && Math.abs(z - r.ez) < 0.42;
@@ -1294,14 +1422,14 @@ function ev(type, a = 0) { if (REC && REC.on) REC.events.push([+recNow().toFixed
 const r3 = v => Math.round(v * 1000) / 1000;
 function snapFrame(t) {   // [t, x, z, yaw, pitch, bob, room, fade, scare, scareT, door 1..11, then x, z, active for every guest]
   const f = [t, pos.x, pos.z, yaw, pitch, bob, playerRoom, FX.fade, FX.scare, FX.scare ? (performance.now() - FX.scareStart) / 1000 : 0];
-  for (let k = 1; k <= 11; k++) f.push(doors[k].t);
+  for (const door of doors.slice(1)) f.push(door.t);
   for (const c of chasers) f.push(c.pos.x, c.pos.z, c.active ? 1 : 0);
   f.push(playerArms.swing, playerArms.bob);
   for (const door of sideDoors) f.push(door.t);
   return f.map(r3);
 }
 function snapshotSettings() {
-  return { fourDoors: true, size: G.size, names: names.slice(), showNames: G.showNames, dust: G.dust, relief: G.relief,
+  return { layout: 'grid', size: G.size, names: names.slice(), showNames: G.showNames, dust: G.dust, relief: G.relief,
     rooms: R.map((x, k) => k === 0 ? null : { wall: x.wall, left: x.left, right: x.right, back: x.back, more: x.more, wallOff: x.wallOff, count: x.count, citySnd: x.citySnd, cityVol: x.cityVol,
       guests: x.guests.slice(0, x.count).map((g, j) => ({ img: g.img, model: g.model === false ? false : g.model || null, turn: g.turn || 0, style: g.style || null, icon: g.icon !== false, snd: g.snd ? Object.assign({}, g.snd, { trim: ((chaserOf(k, j) || {}).trim || g.snd.trim || [0, 0]).map(r3) }) : null })) }) };
 }
@@ -1486,7 +1614,7 @@ P.list.addEventListener('change', e => {
 P.list.addEventListener('input', e => {
   const s = e.target, [n, j] = where(s);
   if (s.dataset.k === 'name') {
-    names[n] = s.value.trim() || CITY[n - 1]; doors[n].redraw(); if (!rooms[n].src.front) setMural(rooms[n], muralPlaceholder(rooms[n]));
+    names[n] = s.value.trim() || CITY[n - 1]; redrawNames(); if (!rooms[n].src.front) setMural(rooms[n], muralPlaceholder(rooms[n]));
     for (const c of chasers) if (c.k === n && !c.custom) setGuestPlaceholder(c);
     row(n).querySelector('.nm').textContent = `${n}. ${names[n]}`; if (playerRoom === n) setRoomTag(n); saveCfg(); return;
   }
@@ -1924,9 +2052,10 @@ function sampleAt(t) {
 function stateAt(t) {
   const [A, B, a] = sampleAt(t), L = (i) => A[i] + (B[i] - A[i]) * a, jump = Math.hypot(B[1] - A[1], B[2] - A[2]) > 1.5;
   const s = { px: jump ? A[1] : L(1), pz: jump ? A[2] : L(2), yaw: jump ? A[3] : lerpAngle(A[3], B[3], a), pitch: L(4), bob: L(5), room: A[6], fade: L(7), scare: A[8], scareT: A[8] ? A[9] + (t - A[0]) : 0, doors: [], ch: [] };
-  for (let k = 1; k <= 11; k++) s.doors[k] = L(9 + k);
-  for (let i = 0; i < chasers.length; i++) { const b = 21 + i * 3, cj = Math.hypot(B[b] - A[b], B[b + 1] - A[b + 1]) > 1.5; s.ch[i] = { x: cj ? A[b] : L(b), z: cj ? A[b + 1] : L(b + 1), on: A[b + 2] }; }
-  const armIndex = 21 + chasers.length * 3;
+  for (let k = 1; k < doors.length; k++) s.doors[k] = L(9 + k);
+  const guestIndex = 10 + doors.length - 1;
+  for (let i = 0; i < chasers.length; i++) { const b = guestIndex + i * 3, cj = Math.hypot(B[b] - A[b], B[b + 1] - A[b + 1]) > 1.5; s.ch[i] = { x: cj ? A[b] : L(b), z: cj ? A[b + 1] : L(b + 1), on: A[b + 2] }; }
+  const armIndex = guestIndex + chasers.length * 3;
   if (A.length >= armIndex + 2 && B.length >= armIndex + 2) {
     s.armSwing = L(armIndex);
     s.armBob = L(armIndex + 1);
@@ -1972,7 +2101,9 @@ if (RENDER) window.__render = {
   async load(take, base = '') {
     if (take.v !== 2) throw new Error('this take was recorded by an older version of the game');
     RT = take; mediaBase = base; decodeCtx = new OfflineAudioContext(2, 44100, 44100);
-    const S = take.settings; setReplayDoorLayout(S.fourDoors === true); G.size = S.size || 2.2; G.showNames = !!S.showNames; applyNames(); G.dust = typeof S.dust === 'number' ? S.dust : 0.5; updateLights(playerRoom); G.relief = typeof S.relief === 'number' ? S.relief : 0;
+    const S = take.settings;
+    if (GRID !== (S.layout === 'grid')) throw new Error('The renderer was opened with the wrong room layout');
+    if (!GRID) setReplayDoorLayout(S.fourDoors === true); G.size = S.size || 2.2; G.showNames = !!S.showNames; applyNames(); G.dust = typeof S.dust === 'number' ? S.dust : 0.5; updateLights(playerRoom); G.relief = typeof S.relief === 'number' ? S.relief : 0;
     S.names.forEach((v, k) => { if (v) names[k] = v; });
     for (let k = 1; k <= N; k++) R[k] = readRoomCfg(S.rooms[k]);
     redrawNames(); rebuildChasers();
@@ -1989,7 +2120,7 @@ if (RENDER) window.__render = {
     pos.set(s.px, 1.6, s.pz); yaw = s.yaw; pitch = s.pitch; bob = s.bob;
     if (s.room !== playerRoom) { playerRoom = s.room; updateLights(s.room); }
     for (const b of bulbs) b.intensity = b.base;
-    for (let k = 1; k <= 11; k++) setDoorT(doors[k], s.doors[k]);
+    for (let k = 1; k < doors.length; k++) setDoorT(doors[k], s.doors[k]);
     sideDoors.forEach((door, i) => setDoorT(door, s.sideDoors[i]));
     chasers.forEach((c, i) => { c.pos.x = s.ch[i].x; c.pos.z = s.ch[i].z; c.active = !!s.ch[i].on; });
     if (chasers.some(c => c.model)) { const s2 = stateAt(Math.max(0, t - 0.25)); chasers.forEach((c, i) => { const vx = (s.ch[i].x - s2.ch[i].x) / 0.25, vz = (s.ch[i].z - s2.ch[i].z) / 0.25; c.vel = Math.hypot(vx, vz) < 8 ? { x: vx, z: vz } : null; }); }
