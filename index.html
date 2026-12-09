@@ -962,10 +962,19 @@ function rebuildChasers() {   // one guest object per guest the settings ask for
 let gltfKit = null;
 const loadGltfKit = () => gltfKit || (gltfKit = Promise.all([import('three/addons/loaders/GLTFLoader.js'), import('three/addons/utils/SkeletonUtils.js')]));
 const modelCache = new Map();
+const correctedGuestModels = {
+  '06935c3a857fea49ab64f6cd': 'guests3d/05f12a45b18e0ceaa8059ba9.glb?v=hands',
+  '30d5db90eb2bac07038a816a': 'guests3d/4f427f44573963f12f8e138e.glb?v=hands',
+};
 function guestGLTF(ref) {
   return cached(modelCache, ref.h || ref.path, async () => {
     const [{ GLTFLoader }] = await loadGltfKit(), loader = new GLTFLoader();
     if (ref.path) return loader.loadAsync(ref.path);
+    // Refresh only the two older downloads, retaining offline playback.
+    const updated = correctedGuestModels[ref.h];
+    if (updated) {
+      try { return await loader.loadAsync(updated); } catch { /* use the saved copy below */ }
+    }
     const b = await getMedia(ref); if (!b) throw new Error('missing');
     return loader.parseAsync(await b.arrayBuffer(), '');
   });
