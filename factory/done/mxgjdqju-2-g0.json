@@ -1,0 +1,1 @@
+{"id": "mxgjdqju-2-g0", "ok": true, "items": [{"key": "8ceee1b4371a054a98984300", "ok": true, "space": "3daistudio", "rigged": false, "rig_error": "Command '['python3.11', 'factory/rig.py', 'statue.glb', 'rigged.glb']' died with <Signals.SIGSEGV: 11>."}]}
