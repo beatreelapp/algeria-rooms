@@ -38,6 +38,26 @@ def select(*objs):
     bpy.context.view_layer.objects.active = objs[0]
 
 
+def bind_fingers_to_hands(guest, arm):
+    """Keep generated fingers rigid while retaining the transferred wrist blend."""
+    groups = guest.vertex_groups
+    for side in ('l', 'r'):
+        hand = arm.data.bones.get('hand_' + side)
+        if hand is None:
+            continue
+        fingers = {groups[b.name].index for b in hand.children_recursive if b.name in groups}
+        if not fingers:
+            continue
+        palm = groups.get(hand.name) or groups.new(name=hand.name)
+        for vertex in guest.data.vertices:
+            influences = [(w.group, w.weight) for w in vertex.groups if w.group in fingers]
+            if influences:
+                indices = [vertex.index]
+                for group, _ in influences:
+                    groups[group].remove(indices)
+                palm.add(indices, sum(weight for _, weight in influences), 'ADD')
+
+
 def main(inp, out):
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
@@ -126,6 +146,7 @@ def main(inp, out):
     dt.layers_vgroup_select_dst = 'NAME'
     bpy.ops.object.datalayout_transfer(modifier=dt.name)
     bpy.ops.object.modifier_apply(modifier=dt.name)
+    bind_fingers_to_hands(guest, arm)
     bpy.ops.object.vertex_group_limit_total(group_select_mode='ALL', limit=4)
     bpy.ops.object.vertex_group_normalize_all(group_select_mode='ALL', lock_active=False)
 
