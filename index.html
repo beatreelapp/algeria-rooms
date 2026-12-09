@@ -44,10 +44,10 @@ h1{font-size:clamp(46px,12vw,72px)}h2{font-size:clamp(34px,9vw,50px)}
 <div id="menu" class="ov ui">
   <div class="card">
     <h1>غرف الجزائر</h1>
-    <p class="sub">عشر مدن، عشرة أبواب، وخلف كل باب ضيوف لا يحبون الزوار.</p>
+    <p class="sub">عشر مدن متصلة، وضيوف لا يحبون الزوار.</p>
     <div class="rules">
       <p>افتح الباب وادخل المدينة… <b>ضيوفها سيطاردونك</b>.</p>
-      <p>الباب التالي مخفي في زاوية الغرفة: امشِ إليه فينفتح، و<b>اخرج لتنجو</b>.</p>
+      <p>عندما تتيه، افتح الخريطة لتعرف مكانك وتجد طريقك إلى الصحراء.</p>
       <p>اضغط «سجّل» حين تكون جاهزًا، والخادم يصنع لك فيديو عموديًا نظيفًا.</p>
     </div>
     <p class="ctl touch">إصبع في دائرة المشي للركض، وإصبع في الجهة الأخرى للنظر. الأبواب تنفتح وحدها حين تقترب منها.</p>
@@ -70,6 +70,21 @@ h1{font-size:clamp(46px,12vw,72px)}h2{font-size:clamp(34px,9vw,50px)}
 #hud{position:fixed;z-index:5;top:calc(10px + env(safe-area-inset-top));inset-inline:8px;display:flex;flex-wrap:nowrap;gap:6px;align-items:center;pointer-events:none}
 #hud>*{pointer-events:auto}
 #hud button{flex:0 0 auto;min-height:44px;padding:0 9px;border-radius:12px;border:1px solid rgba(255,255,255,.18);background:rgba(12,11,16,.6);color:var(--ink);font:500 15px Tajawal,sans-serif;cursor:pointer;-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
+#hud #bMap{border-color:var(--lamp);color:var(--lamp)}
+#roomMap{box-sizing:border-box;width:min(94vw,560px);max-width:94vw;max-height:92dvh;padding:14px;border:1px solid #69584a;border-radius:20px;background:#1a1717;color:var(--ink);overflow:auto}
+#roomMap::backdrop{background:rgba(10,9,13,.78)}
+#roomMap header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#roomMap h2{margin:0;font-size:30px}
+#roomMap button{min-width:60px;min-height:44px}
+#mapHere{margin:4px 0 8px;color:var(--lamp)}
+#mapDrawing{display:block;width:100%;height:min(68dvh,590px);background:#100e10;border:1px solid #423743;border-radius:12px}
+#mapLegend{margin:8px 0 0;color:var(--mute);font-size:14px}
+.map-room,.map-start,.map-exit{fill:#302731;stroke:#8b7281;stroke-width:.2}
+.map-start{fill:#254851}.map-exit{fill:#50402a}.map-current{fill:#5a472d}
+.map-door{stroke:#fac06a;stroke-width:.42;stroke-linecap:round}
+.map-name{font:700 1.48px Tajawal,Arial,sans-serif;fill:#fff4e7}
+.map-dot,.map-arrow{fill:#76e7ed;stroke:#0b2429;stroke-width:.2}
+@media (max-width:480px){#hud{flex-wrap:wrap}#roomTag{flex:1 0 68%}}
 #hud #bRec{background:var(--red);border-color:var(--red);color:#fff;font-weight:700}
 #roomTag{font:18px/1 Lalezar,Tajawal,sans-serif;padding:11px 12px;border-radius:12px;background:rgba(12,11,16,.6);margin-inline-end:auto;flex:0 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media (max-width:380px){#hud button{padding:0 7px;font-size:14px}#roomTag{font-size:16px;padding:12px 9px}}
@@ -106,7 +121,13 @@ body.joyRight #act{right:auto;left:max(18px,env(safe-area-inset-left))}
 body.video #hud,body.video #toast,body.video #act,body.video #joyRest{visibility:hidden}body.video #joy{opacity:0}
 #exitVideo{position:fixed;z-index:9;top:calc(8px + env(safe-area-inset-top));inset-inline-start:8px;width:44px;height:44px;border-radius:50%;border:0;background:rgba(255,255,255,.14);color:#fff;opacity:.3;font-size:22px;cursor:pointer}
 </style>
-<div id="hud" class="ui hidden"><span id="roomTag">البداية</span><span id="recTag" class="hidden">● 0:00</span><button id="bRec">● سجّل</button><button id="bPause">إيقاف</button><button id="bSnd">صوت</button><button id="bCust">إعدادات</button></div>
+<div id="hud" class="ui hidden"><span id="roomTag">البداية</span><span id="recTag" class="hidden">● 0:00</span><button id="bMap" aria-haspopup="dialog" aria-controls="roomMap">الخريطة</button><button id="bRec">● سجّل</button><button id="bPause">إيقاف</button><button id="bSnd">صوت</button><button id="bCust">إعدادات</button></div>
+<dialog id="roomMap" aria-labelledby="mapTitle">
+  <header><h2 id="mapTitle">خريطة الغرف</h2><button id="bMapClose" class="btn" autofocus>إغلاق</button></header>
+  <p id="mapHere"></p>
+  <svg id="mapDrawing" role="img" aria-label="مخطط الغرف والأبواب وموقعك واتجاهك"></svg>
+  <p id="mapLegend">السهم يبيّن اتجاهك، والعلامات الذهبية تبيّن الأبواب.</p>
+</dialog>
 <button id="act" class="ui hidden">افتح</button>
 <div id="toast" class="ui" role="status"></div>
 <div id="build" class="hidden" role="alertdialog" aria-live="polite" aria-label="المصنع يبني الجدران"><div class="bx">
@@ -215,6 +236,7 @@ setTimeout(function () { if (!window.__ready) window.__fail('تعذّر تحمي
 <script type="module">
 import * as THREE from 'three';
 import { createPlayerArms } from './player/arms.js';
+import { createRoomMap } from './player/room-map.js';
 {
 const $ = s => document.querySelector(s);
 const params = new URLSearchParams(location.search);
@@ -1329,6 +1351,8 @@ const ctl = { joyRight: false };
 const keys = {};
 addEventListener('keydown', e => {
   if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+  if (mapPause) return;
+  if (e.code === 'KeyM' && !e.repeat) { openMap(); return; }
   keys[e.code] = true;
   if ((e.code === 'KeyE' || e.code === 'Enter') && G.playing && actDoor && !G.autoDoors && !e.repeat) toggleDoor(actDoor);
   if (G.playing && /^(Arrow|Space)/.test(e.code)) e.preventDefault();
@@ -1989,9 +2013,37 @@ $('#videosList').addEventListener('click', e => {
 });
 
 // ---------- menu ----------
+const mapDialog = $('#roomMap'), mapButton = $('#bMap');
+let updateMap, mapPause = null, mapPausedSeconds = 0;
+function openMap() {
+  if (RENDER || !G.playing || G.busy || mapPause || document.body.classList.contains('video')) return;
+  updateMap ||= createRoomMap($('#mapDrawing'), rooms, gridLinks);
+  updateMap(pos, yaw, playerRoom, names);
+  $('#mapHere').textContent = 'أنت هنا · ' + names[playerRoom];
+  const audio = actx?.state === 'running';
+  mapDialog.showModal();
+  mapPause = { since: performance.now(), recording: REC?.on ? REC : null, audio };
+  if (audio) actx.suspend();
+  for (const code of Object.keys(keys)) keys[code] = false;
+  joy = null; looks.clear(); ui.joy.classList.add('hidden');
+}
+function closeMap() {
+  if (!mapPause) return;
+  const { since, recording, audio } = mapPause;
+  const paused = performance.now() - since;
+  G.t0 += paused;
+  if (recording && REC === recording && REC.on) REC.t0 += paused;
+  mapPausedSeconds += paused / 1000;
+  mapPause = null;
+  mapDialog.close();
+  if (audio && !document.hidden) actx.resume();
+}
+mapButton.addEventListener('click', openMap);
+$('#bMapClose').addEventListener('click', closeMap);
+mapDialog.addEventListener('cancel', event => { event.preventDefault(); closeMap(); });
 function startOrResume() {
   initAudio(); setQuiet(false); ui.menu.classList.add('hidden'); ui.hud.classList.remove('hidden');
-  if (!started) { started = true; G.t0 = performance.now(); G.catches = 0; respawn(0); toast('الباب الأول في الزاوية على يمينك… واستعد للركض.', 4500); }
+  if (!started) { started = true; G.t0 = performance.now(); G.catches = 0; respawn(0); toast('اختر أي باب من غرفة البداية. الخريطة فوق إذا تهت.', 4500); }
   G.playing = true;
 }
 ui.go.addEventListener('click', startOrResume);
@@ -2002,7 +2054,7 @@ ui.pause.addEventListener('click', () => { if (REC && REC.on) stopRecording(); G
 ui.snd.addEventListener('click', () => { muted = !muted; if (master) master.gain.value = muted ? 0 : 1; if (listener) listener.setMasterVolume(muted ? 0 : 1); ui.snd.textContent = muted ? 'صامت' : 'صوت'; });
 ui.act.addEventListener('click', () => { if (actDoor && G.playing) toggleDoor(actDoor); });
 ui.again.addEventListener('click', () => { ui.win.classList.add('hidden'); ui.hud.classList.remove('hidden'); G.t0 = performance.now(); G.catches = 0; respawn(0); G.playing = true; });
-document.addEventListener('visibilitychange', () => { if (!actx) return; if (document.hidden) actx.suspend(); else if (G.playing && !B.job) actx.resume(); });
+document.addEventListener('visibilitychange', () => { if (!actx) return; if (document.hidden) actx.suspend(); else if (G.playing && !B.job && !mapPause) actx.resume(); });
 function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.fov = w < h ? 84 : 72; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
 
@@ -2193,8 +2245,8 @@ if (RENDER) window.__render = {
 rebuildChasers(); updateLights(0);
 const clock = new THREE.Clock();
 if (!RENDER) renderer.setAnimationLoop(() => {
-  if (B.job) { clock.getDelta(); return; }   // the wall factory is building: everything stands still
-  const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
+  if (B.job || mapPause) { clock.getDelta(); return; }
+  const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime - mapPausedSeconds;
   if (G.playing && !G.busy) updatePlayer(dt);
   else if (!started) { yaw = Math.sin(t * 0.2) * 0.22; pitch = 0.04; }
   if (G.playing && !G.busy && G.autoDoors) autoDoors();
