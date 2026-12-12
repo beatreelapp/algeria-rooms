@@ -1,0 +1,84 @@
+name: Rooms service check
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/rooms-check.yml']
+  workflow_dispatch:
+permissions: {}
+jobs:
+  probe:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      status: ${{ steps.check.outputs.status }}
+    steps:
+      - id: check
+        name: Read provider status without submitting generation tasks
+        env:
+          TRIPO_KEY: ${{ secrets.TRIPO_KEY }}
+          AI3D_KEY: ${{ secrets.AI3D_KEY }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import concurrent.futures as cf
+          import json, os, urllib.request, urllib.error
+          
+          class Direct(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *args):
+                  return None
+          
+          def probe(item):
+              url, key, kind = item
+              token = os.environ.get(key) if key else None
+              if key and not token:
+                  return 'missing'
+              headers = {'Accept':'application/json','User-Agent':'rooms-check/1'}
+              if token:
+                  headers['Authorization'] = 'Bearer ' + token
+              try:
+                  req = urllib.request.Request(url, headers=headers)
+                  with urllib.request.build_opener(Direct).open(req, timeout=9) as res:
+                      body = json.load(res)
+                  if kind == 'wallet':
+                      amount = float(body.get('data', body)['balance'])
+                      return 'credit' if amount > 0 else 'empty'
+                  if kind == 'identity':
+                      return 'auth' if body.get('name') else 'unknown'
+                  if kind == 'model':
+                      return 'listed' if body.get('id') else 'unknown'
+                  stage = body.get('runtime', {}).get('stage', '')
+                  if stage == 'RUNNING':
+                      return 'running'
+                  if stage == 'SLEEPING':
+                      return 'sleep'
+                  if stage in ('BUILDING','RUNNING_BUILDING','APP_STARTING'):
+                      return 'starting'
+                  return 'down' if stage in ('PAUSED','RUNTIME_ERROR','BUILD_ERROR','CONFIG_ERROR','NO_APP') else 'unknown'
+              except urllib.error.HTTPError as err:
+                  return {401:'denied',403:'forbidden',404:'absent',429:'limited'}.get(err.code,'http')
+              except (ValueError, KeyError, TypeError, AttributeError):
+                  return 'unknown'
+              except Exception:
+                  return 'network'
+          
+          hub = 'https://huggingface.co/api/'
+          checks = [
+              ('https://openapi.tripo3d.com/v3/account/balance','TRIPO_KEY','wallet'),
+              ('https://api.3daistudio.com/account/user/wallet/','AI3D_KEY','wallet'),
+              (hub+'whoami-v2','HF_TOKEN','identity'),
+              (hub+'models/depth-anything/Depth-Anything-V2-Small-hf',None,'model'),
+          ] + [(hub+'spaces/'+space,None,'space') for space in (
+              'trellis-community/TRELLIS','microsoft/TRELLIS.2','JeffreyXiang/TRELLIS')]
+          with cf.ThreadPoolExecutor(max_workers=7) as pool:
+              result = '-'.join(pool.map(probe, checks))
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
+              print('status='+result, file=out)
+          PY
+  result:
+    needs: probe
+    name: rooms-v1-${{ needs.probe.outputs.status }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - run: echo "Read-only checks finished"
