@@ -130,6 +130,15 @@ body.joyRight #act{right:auto;left:max(18px,env(safe-area-inset-left))}
 body.video #hud,body.video #toast,body.video #act,body.video #joyRest{visibility:hidden}body.video #joy{opacity:0}
 #exitVideo{position:fixed;z-index:9;top:calc(8px + env(safe-area-inset-top));inset-inline-start:8px;width:44px;height:44px;border-radius:50%;border:0;background:rgba(255,255,255,.14);color:#fff;opacity:.3;font-size:22px;cursor:pointer}
 </style>
+<style>
+#trial{position:fixed;z-index:5;top:calc(65px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:6px;padding:5px 8px;border-radius:16px;background:#14120ef0;color:white;font:700 15px Tajawal,sans-serif;white-space:nowrap}
+#trial button{border:0;border-radius:11px;background:#393733;color:white;font:inherit;padding:0 10px;height:40px}
+#trial button[aria-pressed=true]{background:#ffd878;color:#201809}
+#trial input{width:min(27vw,140px);accent-color:#ffd878;height:36px;direction:ltr}
+body.video #trial{visibility:hidden}
+@media(max-width:480px){#trial{top:calc(111px + env(safe-area-inset-top))}}
+</style>
+<div id="trial" class="ui hidden"><button id="modern" aria-pressed="true">الجديد</button><button id="legacy" aria-pressed="false">القديم</button><label for="power">البروز</label><input id="power" type="range" min="0" max="1.5" step=".05" value="1.2"></div>
 <div id="hud" class="ui hidden"><span id="roomTag">البداية</span><span id="recTag" class="hidden">● 0:00</span><button id="bMap" aria-haspopup="dialog" aria-controls="roomMap">الخريطة</button><button id="bRec">● سجّل</button><button id="bPause">إيقاف</button><button id="bSnd">صوت</button><button id="bCust">إعدادات</button></div>
 <canvas id="healthBar" class="hidden" width="300" height="40" role="meter" aria-label="الصحة" aria-valuemin="0" aria-valuemax="100"></canvas>
 <dialog id="roomMap" aria-labelledby="mapTitle">
@@ -1725,7 +1734,7 @@ cv.addEventListener('pointerup', endPtr); cv.addEventListener('pointercancel', e
 
 function constrainGrid(nx, nz) {
   const r = rooms[playerRoom], next = toLocal(r, nx, nz), current = toLocal(r, pos.x, pos.z);
-  const pad = 0.28 + reliefPad(r);
+  const basePad = 0.28 + reliefPad(r);
   const limits = [
     ['left', 'x', 'z', -1, r.w / 2, r.ez],
     ['right', 'x', 'z', 1, r.w / 2, r.ez],
@@ -1734,6 +1743,7 @@ function constrainGrid(nx, nz) {
   ];
   for (const [side, axis, across, sign, edge, center] of limits) {
     const d = r.exits[side];
+    const pad = applyTrial && r.k === 12 && side === 'left' ? Math.max(basePad, .32 + power) : basePad;
     if (next[axis] * sign <= edge - pad) continue;
     const through = d?.t > 0.55 && (Math.abs(next[across] - center) < 0.42 ||
       (current[axis] * sign > edge - pad && Math.abs(current[across] - center) <= 0.42));
@@ -1794,10 +1804,11 @@ function snapFrame(t) {   // [t, x, z, yaw, pitch, bob, room, fade, scare, scare
   // Append only: older takes end before the reaction tracks.
   f.push(finish ? (finish.idx + 1) * finish.side : 0, finish?.age || 0);
   for (const c of chasers) f.push(c.taunt ? c.taunt * c.slip : 0, c.flee || 0);
+  if (applyTrial) f.push(modern, power);
   return f.map(r3);
 }
 function snapshotSettings() {
-  return { objects: objects.snapshot(), layout: 'grid', startRoomLook: START_ROOM_LOOK, size: G.size, names: names.slice(), showNames: G.showNames, dust: G.dust, relief: G.relief,
+  return { wallTrial: !!applyTrial, objects: objects.snapshot(), layout: 'grid', startRoomLook: START_ROOM_LOOK, size: G.size, names: names.slice(), showNames: G.showNames, dust: G.dust, relief: G.relief,
     rooms: R.map((x, k) => k === 0 ? null : { wall: x.wall, front: x.front, left: x.left, right: x.right, back: x.back, more: x.more, wallOff: x.wallOff, count: x.count, citySnd: x.citySnd, cityVol: x.cityVol,
       guests: x.guests.slice(0, x.count).map((g, j) => ({ img: g.img, model: g.model === false ? false : g.model || null, turn: g.turn || 0, style: g.style || null, icon: g.icon !== false, snd: g.snd ? Object.assign({}, g.snd, { trim: ((chaserOf(k, j) || {}).trim || g.snd.trim || [0, 0]).map(r3) }) : null })) }) };
 }
@@ -2491,9 +2502,34 @@ function closeMap() {
 mapButton.addEventListener('click', openMap);
 $('#bMapClose').addEventListener('click', closeMap);
 mapDialog.addEventListener('cancel', event => { event.preventDefault(); closeMap(); });
+// Opt-in only. Normal play, saved walls and previous recordings stay unchanged.
+const trialLink = !RENDER && params.get('relief') === '12';
+let applyTrial, modern = 1, power = 1.2;
+async function loadTrial() {
+  const [lab, pic, depth] = await Promise.all([
+    import('./player/relief-lab.js'), picOf(null, DEFAULT_WALLS[2], 2048), getDepth('walls2-2')
+  ]);
+  if (!pic || !depth) throw Error('Oran textures unavailable');
+  const canvas = document.createElement('canvas');
+  canvas.width = pic.c.width; canvas.height = pic.c.height;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(SKYW.side,0,0,canvas.width,canvas.height); ctx.drawImage(pic.c,0,0);
+  applyTrial = await lab.build(THREE, rooms[12], picTex(canvas), depth, addRelief);
+  applyTrial(modern, power);
+}
+function selectTrial(value) {
+  modern = value; power = Number($('#power').value);
+  $('#modern').setAttribute('aria-pressed',String(!!value));
+  $('#legacy').setAttribute('aria-pressed',String(!value));
+  applyTrial(modern,power);
+}
+$('#modern').onclick = () => selectTrial(1);
+$('#legacy').onclick = () => selectTrial(0);
+$('#power').oninput = () => selectTrial(modern);
 function startOrResume() {
   initAudio(); setQuiet(false); ui.menu.classList.add('hidden'); ui.hud.classList.remove('hidden');
-  if (!started) { started = true; G.t0 = performance.now(); G.catches = 0; respawn(0); toast('اختر أي باب من غرفة البداية. الخريطة فوق إذا تهت.', 4500); }
+  if (!started) { started = true; G.t0 = performance.now(); G.catches = 0; if (applyTrial) { respawn(12); pos.z += 4; yaw = .8; pitch = .18; }
+    else { respawn(0); toast('اختر أي باب من غرفة البداية. الخريطة فوق إذا تهت.', 4500); } }
   G.playing = true;
 }
 ui.go.addEventListener('click', startOrResume);
@@ -2569,6 +2605,7 @@ function stateAt(t) {
     return index < A.length && index < B.length ? L(index) : 0;
   });
   const pi = armIndex + 2 + sideDoors.length;
+  if (RT.settings.wallTrial) s.trial = A.slice(pi+6+2*chasers.length);
   if (A.length >= pi + 3 && B.length >= pi + 3) {
     s.punch = L(pi);
     if (A.length > pi + 3 && B.length > pi + 3) s.guard = L(pi + 3);
@@ -2670,11 +2707,13 @@ if (RENDER) window.__render = {
     try { await document.fonts.ready; redrawNames(); } catch (e) {}
     ui.title.textContent = '';   // no title on the video
     await objects.restore(S.objects);
+    if (GRID && S.wallTrial) await loadTrial();
     await streetReady; await propsReady; await playerArms.ready;
     return { dur: take.dur, guests: chasers.length };
   },
   async frame(t) {
     const s = stateAt(t);
+    if (s.trial && applyTrial) applyTrial(...s.trial);
     pos.set(s.px, 1.6, s.pz); yaw = s.yaw; pitch = s.pitch; bob = s.bob;
     if (s.room !== playerRoom) { playerRoom = s.room; updateLights(s.room); }
     for (const b of bulbs) b.intensity = b.base;
@@ -2777,6 +2816,7 @@ if (!RENDER) renderer.setAnimationLoop(() => {
   updateDoors(dt);
   const pr = roomAt(pos.x, pos.z, playerRoom); if (pr !== playerRoom) { playerRoom = pr; if (started) onEnterRoom(pr); }
   camera.position.set(pos.x, pos.y + bob, pos.z); camera.rotation.set(pitch, yaw, 0);
+  if (applyTrial) $('#trial').classList.toggle('hidden', playerRoom !== 12 || !G.playing || G.busy);
   updatePunch(dt);
   if (!finish) updateChasers(dt);
   const action = directShot(finish);
@@ -2805,6 +2845,12 @@ window.__game = { G, pos, rooms, doors, chasers, R, names, cityAudio, toLocal, t
 if (!RENDER) restore();
 window.__ready = true;
 ui.go.disabled = false; ui.go.textContent = 'ابدأ';
+if (trialLink) {
+  ui.go.disabled = true; ui.go.textContent = 'تحميل جدار وهران…';
+  loadTrial().then(() => { ui.go.textContent = 'جرّب البروز'; })
+    .catch(e => { console.error(e); ui.go.textContent = 'تعذّر تحميل الجدار · ابدأ اللعبة'; })
+    .finally(() => { ui.go.disabled = false; });
+}
 }
 </script>
 </body>
