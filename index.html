@@ -247,6 +247,7 @@ label.chk input{width:22px;height:22px;accent-color:var(--lamp)}
   <details id="jobMonitor">
     <summary>مراقبة الخوادم <span id="jobState" role="status"></span></summary>
     <div class="note">آخر نتائج مهام اللعبة والاتصال</div>
+    <div class="note" role="status" id="resumeNote" hidden></div>
     <div class="note" role="status" id="jobQueue" hidden></div>
     <div id="jobRows"></div>
     <h4>فحص الخدمات</h4>
@@ -2303,7 +2304,7 @@ function watchRender() {   // runs while some take is being made; stops by itsel
 function openPanel(from) {
   if (REC && REC.on) stopRecording();
   panelFrom = from; G.playing = false; joy = null; ui.joy.classList.add('hidden'); looks.clear();
-  ui.menu.classList.add('hidden'); ui.hud.classList.add('hidden'); ui.act.classList.add('hidden'); P.panel.classList.remove('hidden'); P.panel.scrollTop = 0; renderTakes(); allRows(); watchRender();
+  ui.menu.classList.add('hidden'); ui.hud.classList.add('hidden'); ui.act.classList.add('hidden'); P.panel.classList.remove('hidden'); P.panel.scrollTop = 0; renderTakes(); allRows(); watchRender(); resumeSaved();
   setQuiet(true);
 }
 function closePanel() {
@@ -2477,14 +2478,17 @@ async function ghFetch(path, opt = {}) {
   const headers = { Authorization: `Bearer ${GH.token}`, Accept: opt.accept || 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
   if (opt.body) headers['Content-Type'] = 'application/json';
   let response;
-  try { response = await fetch(`https://api.github.com/repos/${GH.repo}${path}`, { method: opt.method || 'GET', headers, body: opt.body, cache: 'no-store' }); }
-  catch (err) { monitor.report('github','fail','تعذّر الاتصال. تحقّق من الشبكة.'); throw err; }
+  const cancel=new AbortController(), timeout=setTimeout(()=>cancel.abort(),opt.body?120000:45000);
+  try { response = await fetch(`https://api.github.com/repos/${GH.repo}${path}`, { signal:cancel.signal, method: opt.method || 'GET', headers, body: opt.body, cache: 'no-store' }); }
+  catch (err) { monitor.report('github','fail','تعذّر الاتصال. تحقّق من الشبكة.'); throw Object.assign(Error('تعذّر الاتصال بـ GitHub.'),{temporary:true}); }
+  finally {clearTimeout(timeout);}
   const code=response.status;
   if (code===401 || code===403 || code===429 || code>=500 || (!path && !response.ok)) {
     monitor.report('github','fail',code+' · '+(code===403 ? 'تحقّق من الصلاحيات أو حدّ الطلبات.' : code===429 ? 'تجاوزت حدّ الطلبات.' : ghError(code)));
   } else if (response.ok) {
     monitor.report('github','ok','نجح آخر اتصال بالمستودع.');
   }
+  if(code===408 || code===429 || code>=500) throw Object.assign(Error('تعذّر الاتصال مؤقتاً.'),{temporary:true});
   return response;
 }
 const ghError = st => st === 401 ? 'الرمز غير صحيح أو انتهت صلاحيته.' : st === 403 || st === 404 ? 'تحقّق من اسم المستودع، ومن أن الرمز يملك صلاحية Contents: Read and write عليه.' : `خطأ من GitHub (${st}).`;
@@ -2499,14 +2503,17 @@ const GH_HOME = 'https://beatreelapp.github.io/algeria-rooms/';
 if (!ON_GITHUB) { const w = $('#ghWhere'); w.hidden = false; w.append(GH_HOME); }
 $('#ghSave').addEventListener('click', async () => {
   if(jobsManager.writing()) return toast('انتظر اكتمال الإرسال قبل تغيير الاتصال.',3000);
-  GH.repo = $('#ghRepo').value.trim().replace(/^https?:\/\/github\.com\//, '').replace(/\/$/, '');
+  const target=$('#ghRepo').value.trim().replace(/^https?:\/\/github\.com\//, '').replace(/\/$/, '');
+  const bound=cfg.build?.repo || cfg.takes.find(t=>t.upload)?.upload.repo || (cfg.takes.some(t=>t.status==='sent') && GH.repo);
+  if(bound && target!==bound) return toast('اربط المستودع الأصلي لاستئناف المهام المحفوظة.',3500);
+  GH.repo=target;
   GH.token = $('#ghToken').value.replace(/\s+/g, '');   // spaces or line breaks copied with the token are dropped
   const st = $('#ghStatus'), bad = t => { monitor.report('github','fail',t); st.className = 'note bad'; st.textContent = t; };
   if (!/^[\w.-]+\/[\w.-]+$/.test(GH.repo)) return bad('اكتب اسم المستودع هكذا: beatreelapp/algeria-rooms');
   if (!/^[\x21-\x7e]+$/.test(GH.token) || GH.token.length < 30) return bad('الرمز ناقص أو فيه حروف زائدة. انسخه من GitHub كاملًا، وهو يبدأ بـ github_pat_');
   try { localStorage.setItem(GH_KEY, JSON.stringify(GH)); } catch (e) {}
   st.className = 'note'; st.textContent = 'جارٍ الاختبار…'; monitor.report('github','wait','جارٍ اختبار الاتصال…');
-  try { const r = await ghFetch(''); if (r.ok) { st.className = 'note ok'; st.textContent = 'متصل ✓'; refreshVideos(); } else bad(ghError(r.status)); }
+  try { const r = await ghFetch(''); if (r.ok) { st.className = 'note ok'; st.textContent = 'متصل ✓'; refreshVideos(); resumeSaved(); } else bad(ghError(r.status)); }
   catch (e) { bad(ON_GITHUB ? 'تعذّر الوصول إلى GitHub. تحقّق من الإنترنت، ثم أعد المحاولة.' : 'هذا الرابط لا يستطيع الاتصال بـ GitHub. افتح اللعبة من رابط GitHub: ' + GH_HOME); }
 });
 function takeRefs(S) {
@@ -2534,7 +2541,8 @@ function createJobManager() {
   }
   async function pump(){
     if(active){draw();return;}
-    const i=queue.findIndex(t=>!t.video || !rendering());
+    const first=cfg.takes.filter(t=>t.upload && t.upload.repo===GH.repo).sort((a,b)=>a.upload.at-b.upload.at)[0];
+    const i=queue.findIndex(t=>!t.video || (!rendering() && (!first || t.key==='video:'+first.id)));
     if(i<0){draw();return;}
     const task=active=queue.splice(i,1)[0];
     draw();
@@ -2569,6 +2577,80 @@ function createJobManager() {
   return {submit,pump,pending,cancelQueued,verify,writing:()=>!!active, sending:key=>active?.key===key};
 }
 const jobsManager=createJobManager();
+// Persist only explicit submissions. Media stays in IndexedDB and credentials
+// stay in the existing connection settings. Reuse the same remote job identity.
+let recoveryReady=false, recoveryTimer=0, recoveryDelay=5000;
+function retryable(e) {
+  return e?.temporary || e?.name==='AbortError' || e?.name==='TimeoutError' ||
+    (e instanceof TypeError && /network|fetch|load failed/i.test(e.message));
+}
+function recoveryNote(){
+  const note=$('#resumeNote');
+  const saved=cfg.takes.filter(t=>t.upload).length + (cfg.build && !B.job ? 1 : 0);
+  note.hidden=!saved;
+  note.textContent=saved ? 'مهام محفوظة بانتظار الإرسال أو الاستئناف · '+saved : '';
+}
+function deferRecovery(){
+  recoveryNote();
+  clearTimeout(recoveryTimer);
+  recoveryTimer=setTimeout(resumeSaved,recoveryDelay);
+  recoveryDelay=Math.min(60000,recoveryDelay*2);
+}
+function suspendBuild(job){
+  if(B.job!==job) return;
+  cfg.build=job;
+  saveCfg();
+  hideBuild();
+  monitor.stage(job,'محفوظة · ستستأنف عند عودة الاتصال.');
+  toast('المهمة محفوظة. ستستأنف عند عودة الاتصال.',3500);
+  deferRecovery();
+}
+function resumeSaved(){
+  if(!recoveryReady || RENDER) return;
+  clearTimeout(recoveryTimer);
+  recoveryNote();
+  if(!GH.token || !GH.repo || navigator.onLine===false) return;
+  const job=cfg.build;
+  if(job && !B.job && !jobsManager.pending('factory')){
+    if(job.repo && job.repo!==GH.repo) monitor.report('github','fail','أعد ربط المستودع الأصلي لاستئناف المهمة.');
+    else if(G.playing || REC?.on) monitor.stage(job,'افتح الإعدادات لاستئناف البناء دون مقاطعة اللعب.');
+    else {
+      B.job=job; B.actions=true;
+      showBuild(); recoveryNote();
+      if(job.phase==='send' && job.items?.length) enqueueBuild(job,true);
+      else if(job.phase==='wait') pollBuild();
+      else buildFailed('بيانات المهمة القديمة غير مكتملة. أعد الإرسال.');
+    }
+  }
+  for(const t of cfg.takes.filter(t=>t.upload).sort((a,b)=>a.upload.at-b.upload.at)){
+    if(t.upload.repo!==GH.repo) { monitor.report('github','fail','أعد ربط المستودع الأصلي لاستئناف اللقطات.'); continue; }
+    if(!jobsManager.pending('video:'+t.id)) sendTake(t.id,null);
+  }
+  if(cfg.takes.some(t=>t.status==='sent') && !RW.tick) watchRender();
+}
+if(!RENDER){
+  window.addEventListener('online',()=>{recoveryDelay=5000;resumeSaved();});
+  window.addEventListener('pageshow',resumeSaved);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden) resumeSaved();});
+}
+function acceptTake(t){
+  monitor.unsent.delete(t.id);
+  t.status='sent'; t.sentAt=t.upload.at;
+  delete t.upload;
+  saveCfg(); recoveryNote(); renderTakes(); watchRender();
+  return true;
+}
+async function alreadySent(t){
+  const at=t.upload.at;
+  const res=await ghFetch('/contents/takes/'+t.id+'.json',{accept:'application/vnd.github.raw'});
+  if(res.status===404) return false;
+  if(!res.ok) throw Error(ghError(res.status));
+  const remote=await res.json();
+  if(remote.sent===at) return true;
+  if(remote.sent>at) throw Error('توجد نسخة أحدث من اللقطة. لم تُستبدل.');
+  return false;
+}
+
 function sendTake(id,statusEl){
   const key='video:'+id;
   const say=msg=>{if(statusEl) statusEl.textContent=msg;};
@@ -2576,17 +2658,31 @@ function sendTake(id,statusEl){
   if(!take || !['saved','failed'].includes(take.status) || jobsManager.pending(key)){
     say('اللقطة أُرسلت أو تنتظر دورها.');return Promise.resolve(false);
   }
+  if(!GH.repo || !GH.token || (take.upload && take.upload.repo!==GH.repo)){
+    say('اربط مستودع اللعبة الأصلي أولاً.');return Promise.resolve(false);
+  }
+  const recovering=!!take.upload;
+  take.upload ||= {repo:GH.repo,at:Math.max(Date.now(),...cfg.takes.map(t=>(t.upload?.at||0)+1))};
+  const saved=saveCfg();
   say('اللقطة في طابور الإرسال. يمكنك متابعة اللعب.');
-  const result=jobsManager.submit(key,'لقطة فيديو',true,()=>uploadTake(id,statusEl),
+  const result=jobsManager.submit(key,'لقطة فيديو',true,async ()=>{
+      if(!await saved){delete take.upload; recoveryNote(); throw Error('تعذّر حفظ الطابور على الهاتف.');}
+      if(!take.upload || take.status==='ready') return false;
+      recoveryNote();
+      if(navigator.onLine===false){deferRecovery();say('حُفظت اللقطة وستُرسل عند الاتصال.');return false;}
+      return uploadTake(id,statusEl,take,recovering);
+    },
     err=>{monitor.unsent.add(id);monitor.videos();say(err.message);});
   if(cfg.takes.some(t=>t.status==='sent') && !RW.tick) watchRender();
   return result;
 }
-async function uploadTake(id, statusEl) {
+async function uploadTake(id, statusEl,record,recovering) {
   const say = (t, cls = 'note') => { if (statusEl) { statusEl.className = cls; statusEl.textContent = t; } };
   if (!GH.repo || !GH.token) { say('أدخل اسم المستودع والرمز في «الإعدادات» أولًا.', 'note bad'); return false; }
-  const take = await idb.get('take:' + id); if (!take) { say('لم أجد هذه اللقطة.', 'note bad'); return false; }
+  const take = await idb.get('take:' + id); if (!take) { delete record.upload; saveCfg(); recoveryNote(); monitor.unsent.add(id); monitor.videos(); say('لم أجد هذه اللقطة.', 'note bad'); return false; }
   try {
+    if(recovering && await alreadySent(record)) return record.upload ? acceptTake(record) : true;
+    if(!record.upload) return false;
     const refs = takeRefs(take.settings); let i = 0;
     for (const ref of refs.values()) {
       i++; say(`أرفع الصور والأصوات (${i} من ${refs.size})…`);
@@ -2599,10 +2695,12 @@ async function uploadTake(id, statusEl) {
     if (fr.ok) { const j = await fr.json(); const removed=await ghFetch(`/contents/videos/${id}.failed.txt`, { method: 'DELETE', body: JSON.stringify({ message: 'retry ' + id, sha: j.sha }) }); if(!removed.ok) throw Error(ghError(removed.status)); }
     const tp = `takes/${id}.json`, ex = await ghFetch('/contents/' + tp), sha = ex.ok ? (await ex.json()).sha : undefined;
     if (!ex.ok && ex.status!==404) throw Error(ghError(ex.status));
-    await ghPut(tp, new Blob([JSON.stringify(Object.assign({}, take, { sent: Date.now() }))], { type: 'application/json' }), 'take ' + id, sha);
-    const t = cfg.takes.find(x => x.id === id); if (t) { monitor.unsent.delete(id); t.status = 'sent'; t.sentAt = Date.now(); } saveCfg(); renderTakes(); watchRender();
+    await ghPut(tp, new Blob([JSON.stringify(Object.assign({}, take, { sent: record.upload.at }))], { type: 'application/json' }), 'take ' + id, sha);
+    acceptTake(record);
     say('أُرسلت ✓ الفيديو يجهز خلال دقائق، وستجده في «فيديوهاتي».', 'note ok'); return true;
-  } catch (e) { monitor.unsent.add(id); monitor.videos(); say(String(e.message || e), 'note bad'); return false; }
+   } catch (e) {
+    if(retryable(e)){deferRecovery();say('انقطع الاتصال. اللقطة محفوظة وستُستأنف تلقائياً.');return false;}
+    delete record.upload; saveCfg(); recoveryNote(); monitor.unsent.add(id); monitor.videos(); say(String(e.message || e), 'note bad'); return false; }
 }
 function deleteTake(id) {
   if(jobsManager.sending('video:'+id)){
@@ -2613,11 +2711,11 @@ function deleteTake(id) {
   monitor.unsent.delete(id); idb.del('take:' + id); cfg.takes = cfg.takes.filter(x => x.id !== id); saveCfg(); renderTakes(); }
 const STATUS = { saved: 'محفوظة في الهاتف', sent: 'أُرسلت، الفيديو قيد الصنع', ready: 'الفيديو جاهز ✓', failed: 'تعذّر صنع الفيديو، أرسلها مرة أخرى' };
 function renderTakes() {
-  monitor.videos(); jobsManager.pump();
+  monitor.videos(); jobsManager.pump(); recoveryNote();
   const el = $('#takesList');
   if (!cfg.takes.length) { el.innerHTML = '<p class="note">لا توجد لقطات بعد. اضغط «● سجّل» أثناء اللعب.</p>'; return; }
   el.innerHTML = cfg.takes.map(t => `<div class="li" data-id="${t.id}"><b></b><small></small>${t.status === 'saved' || t.status === 'failed' ? '<button class="btn pri" data-a="send">أرسل</button>' : ''}<button class="btn" data-a="del">احذف</button></div>`).join('');
-  for (const t of cfg.takes) { const li = el.querySelector(`[data-id="${t.id}"]`); li.querySelector('b').textContent = `${new Date(t.created).toLocaleString('ar-DZ')} · ${fmtDur(t.dur)}`; li.querySelector('small').textContent = STATUS[t.status] || ''; }
+  for (const t of cfg.takes) { const li = el.querySelector(`[data-id="${t.id}"]`); li.querySelector('b').textContent = `${new Date(t.created).toLocaleString('ar-DZ')} · ${fmtDur(t.dur)}`; li.querySelector('small').textContent = t.upload ? 'محفوظة في طابور الإرسال' : STATUS[t.status] || ''; }
 }
 $('#takesList').addEventListener('click', async e => {
   const b = e.target.closest('[data-a]'); if (!b) return; const id = b.closest('.li').dataset.id;
@@ -2661,21 +2759,46 @@ function guestItem(k, j) {   // the guest's own picture, or the built-in one
 }
 async function startBuild(k, j = null, object = null) {
   if (B.job || jobsManager.pending('factory')) return;
+  if(cfg.build){toast('هناك مهمة محفوظة بانتظار الاستئناف.',3000);resumeSaved();return;}
   if (!GH.repo || !GH.token) { toast('اربط GitHub أولًا في «التصوير والفيديوهات»: المصنع يعمل هناك.', 3500); return; }
   const guest = j !== null, gi = guest ? guestItem(k, j) : null, items = object ? [{ key: 'obj-' + object.h, ref: object }] : guest ? (gi ? [gi] : []) : buildItems(k);
   if (!items.length) { toast(guest ? 'اختر صورة للضيف أولًا: الجسم كاملًا، والخلفية سادة.' : `اختر صورة لـ${names[k]} أولًا.`, 3500); return; }
   B.job = { id: `${Date.now().toString(36)}-${k}${guest ? '-g' + j : ''}`, kind: object ? 'object' : guest ? 'guest' : 'walls', object, k, j, t0: Date.now(), sha: '', runId: 0, phase: 'send' }; B.actions = true;
   const job=B.job;
   job.expected=items.map(it=>it.key);
-  showBuild(); setStage(0, 'ينتظر دوره في طابور الإرسال…');
+  job.items=items; job.repo=GH.repo; cfg.build=job;
+  showBuild();
+  return enqueueBuild(job,false);
+}
+function enqueueBuild(job,recovering){
+  const saved=saveCfg();
+  setStage(0, 'ينتظر دوره في طابور الإرسال…');
   return jobsManager.submit('factory',bui.title.textContent,false,async ()=>{
     setStage(0,'يرسل الصور إلى المصنع…');
-    await submitBuild(job,items);
+    if(!await saved) return buildFailed('تعذّر حفظ المهمة على الهاتف. لم تُرسل.');
+    if(navigator.onLine===false) return suspendBuild(job);
+    await submitBuild(job,job.items,recovering);
   },err=>buildFailed(err.message));
 }
-async function submitBuild(job,items) {
+async function submitBuild(job,items,recovering) {
   const {k,j,object}=job, guest=j!==null;
   try {
+    if(recovering){
+      const done=await readDone(job);
+      if(done){job.phase='wait';return finishBuild('success',done);}
+      const path='/contents/factory/jobs/'+job.id+'.json';
+      const prior=await ghFetch(path,{accept:'application/vnd.github.raw'});
+      if(prior.ok){
+        const body=await prior.json();
+        if(body.id!==job.id || body.city!==k || body.guest!==j || !Array.isArray(body.items) ||
+           JSON.stringify(body.items.map(it=>it.key))!==JSON.stringify(job.expected))
+          return buildFailed('الطلب الموجود لا يطابق المهمة المحفوظة.');
+        job.phase='wait'; job.t0=Date.now(); B.actions=false;
+        saveCfg(); bui.cancel.classList.remove('hidden'); setStage(0); pollBuild(); return;
+      }
+      if(prior.status!==404) throw Error(ghError(prior.status));
+      if(guest && guestItem(k,j)?.key!==job.expected[0]) return buildFailed('تغيّرت صورة الضيف قبل الإرسال.');
+    }
     const list = [];
     for (const it of items) {
       if (!it.ref) { list.push({ key: it.key, src: it.src }); continue; }
@@ -2686,11 +2809,12 @@ async function submitBuild(job,items) {
     const body = JSON.stringify({ id: B.job.id, kind: object ? 'guest' : B.job.kind, staticObject: !!object, city: k, guest: j, reuse: true, items: list });   // a guest already made is only rigged again: no new credits
     const r = await ghFetch(`/contents/factory/jobs/${B.job.id}.json`, { method: 'PUT', body: JSON.stringify({ message: 'build ' + B.job.kind + ' ' + B.job.id, content: btoa(body) }) });
     if (!r.ok) throw new Error(ghError(r.status));
-    B.job.sha = (await r.json()).commit.sha; B.job.phase = 'wait'; cfg.build = B.job; saveCfg();
+    B.job.sha = (await r.json()).commit.sha; B.job.t0=Date.now(); B.job.phase = 'wait'; cfg.build = B.job; saveCfg();
     bui.cancel.classList.remove('hidden'); setStage(0); pollBuild();
-  } catch (e) { buildFailed(String(e.message || e)); }
+  } catch (e) { if(retryable(e)) return suspendBuild(job); buildFailed(String(e.message || e)); }
 }
 async function findRun(j) {   // the GitHub run that builds this job, if the key may read it
+  if (!j.sha && !j.runId) B.actions=false;
   if (!B.actions) return null;
   const r = await ghFetch(j.runId ? `/actions/runs/${j.runId}` : `/actions/workflows/factory.yml/runs?head_sha=${j.sha}&per_page=5`);
   if (r.status === 403 || r.status === 404) { B.actions = false; return null; }
@@ -2706,7 +2830,7 @@ async function runStage(run) {   // which of the factory's steps is working now
   if (!cur) return 1; if (/^Post |^Complete job/.test(cur.name)) return 4;
   const i = BSTEPS.findIndex(([n], i) => i && cur.name.startsWith(n)); return i > 0 ? i : 1;
 }
-async function readDone(j) { const r = await ghFetch(`/contents/factory/done/${j.id}.json`, { accept: 'application/vnd.github.raw' }); return r.ok ? r.json() : null; }
+async function readDone(j) { const r = await ghFetch(`/contents/factory/done/${j.id}.json`, { accept: 'application/vnd.github.raw' }); if(r.status===404) return null; if(!r.ok) throw Error(ghError(r.status)); return r.json(); }
 async function pollBuild() {
   clearTimeout(B.timer); const j = B.job; if (!j || j.phase !== 'wait') return;
   try {
@@ -2723,7 +2847,11 @@ async function pollBuild() {
       if (!B.actions) { let t = age, i = 0; while (i < BSTEPS.length - 1 && t > BSTEPS[i][2]) t -= BSTEPS[i++][2]; setStage(i); }   // the key cannot see the run: guess the step from the time
       if (age > 1800) return buildFailed('تأخر المصنع كثيرًا. أعد المحاولة.');
     }
-  } catch (e) {}   // the internet dropped for a moment: just ask again
+  } catch (e) {
+    if(j!==B.job || j.phase!=='wait' || bui.cancel.disabled) return;
+    if(retryable(e)) return suspendBuild(j);
+    return buildFailed(e.message);
+  }
   if (j===B.job && j.phase==='wait' && !bui.cancel.disabled) B.timer = setTimeout(pollBuild, 6000);
 }
 async function finishBuild(conclusion, done) {
@@ -2776,11 +2904,11 @@ async function finishBuild(conclusion, done) {
     if (!good.length) return buildFailed('لم يستطع المصنع قراءة الصور. ' + (((done.items || [])[0] || {}).error || ''));
     await loadWalls(j.k); rowUI(j.k);
     buildEnd('done', done.ok ? `✓ جاهز! جدران ${names[j.k]} صارت ثلاثية الأبعاد.` : '✓ جاهز، لكن بعض الصور لم تُبنَ.');
-  } catch (e) { buildFailed(String(e.message || e)); }
+  } catch (e) { if(retryable(e)) return suspendBuild(j); buildFailed(String(e.message || e)); }
 }
 function buildFailed(msg) { buildEnd('bad', 'لم يكتمل البناء: ' + msg); }
 function buildEnd(kind, msg) {
-  clearTimeout(B.timer); clearInterval(B.tick); cfg.build = null; saveCfg();
+  clearTimeout(B.timer); clearInterval(B.tick); cfg.build = null; saveCfg(); recoveryNote();
   if (!B.job) return; B.job.phase = kind;
   monitor.build(B.job,kind,msg);
   bui.box.classList.add(kind); bui.step.textContent = msg; bui.hint.hidden = true;
@@ -2831,7 +2959,7 @@ async function refreshVideos() {
     VIDS = all.filter(f => f.name.endsWith('.mp4')).map(f => ({ id: f.name.slice(0, -4), name: f.name, path: f.path, sha: f.sha, size: f.size, num: ids.indexOf(f.name.slice(0, -4)) + 1 })).sort((a, b) => a.num - b.num);
     let changed = false;
     for (const f of all) if (f.name.endsWith('.failed.txt')) { const t = cfg.takes.find(x => x.id + '.failed.txt' === f.name); if (t && t.status === 'sent') { t.status = 'failed'; changed = true; } }
-    for (const v of VIDS) { const t = cfg.takes.find(x => x.id === v.id); if (t && t.status !== 'ready') { t.status = 'ready'; changed = true; } }
+    for (const v of VIDS) { const t = cfg.takes.find(x => x.id === v.id); if (t && t.status !== 'ready') { delete t.upload; t.status = 'ready'; changed = true; } }
     if (changed) { saveCfg(); renderTakes(); }
     if (!VIDS.length) { el.innerHTML = '<p class="note">لا توجد فيديوهات بعد. بعد إرسال لقطة، يجهز فيديوها خلال دقائق.</p>'; return; }
     el.innerHTML = VIDS.slice().reverse().map(v => `<div class="li" data-id="${v.id}"><div style="flex:1 1 180px"><b></b><small style="display:block"></small></div><button class="btn pri" data-a="get">شاهد</button><button class="btn" data-a="name">سمِّه</button><button class="btn" data-a="vdel">احذف</button></div>`).join('');
@@ -2993,7 +3121,7 @@ async function restore() {
   await loadAllChasers(); allRows(); renderTakes();
   for (let k = 1; k <= N; k++) if (R[k].citySnd) loadCitySound(k);
   await restoringSkies;
-  if (cfg.build) { B.job = cfg.build; showBuild(); if (B.job.phase === 'send') buildFailed('انقطع الإرسال قبل أن يصل إلى المصنع. أعد المحاولة.'); else pollBuild(); }
+  recoveryReady=true; resumeSaved();
   if (R.some(x => x.wall || x.guests.some(g => g.img))) ui.hint.textContent = 'صورك محفوظة في المدن. يمكنك تغييرها من «المدن والضيوف والتصوير».';
 }
 
