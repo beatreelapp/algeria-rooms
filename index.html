@@ -250,7 +250,7 @@ setTimeout(function () { if (!window.__ready) window.__fail('تعذّر تحمي
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
-import { createPlayerArms } from './player/arms.js';
+import { createPlayerArms } from './player/arms.js?v=guard1';
 import { createRoomMap } from './player/room-map.js';
 import { createBagThrows } from './player/bag-throws.js';
 import { drawHealthBar } from './player/health-bar.js';
@@ -1492,9 +1492,12 @@ function autoDoors() {   // a door opens as you walk up to it, and closes once y
 const ctl = { joyRight: false };
 const keys = {};
 const punchPad = $('#punchPad');
+let guardPose = 0, guardHold = 0, windup = 0;
 let punchSide = 0, punchTime = 0, punchPose = 0, hitIndex = -1, hitLight = 0;
 function punch(side) {
   if (!G.playing || G.busy || mapPause || punchSide) return;
+  windup = (1 - guardPose) * 0.13;
+  guardHold = 2;
   punchSide = side;
   punchTime = 0;
 }
@@ -1527,21 +1530,28 @@ function updatePunch(dt) {
   const enabled = G.playing && !G.busy;
   punchPad.classList.toggle('hidden', !enabled);
   if (!enabled) {
+    guardPose = guardHold = 0;
     punchSide = punchPose = hitLight = 0;
     hitIndex = -1;
     return;
   }
   hitLight = Math.max(0, hitLight - dt / 0.18);
+  // Raise both fists as a guest closes in, then ease back into the walk cycle.
+  guardHold = Math.max(0, guardHold - dt);
+  if (chasers.some(c => c.active && c.room === playerRoom &&
+      (c.pos.x - pos.x) ** 2 + (c.pos.z - pos.z) ** 2 < 16)) guardHold = Math.max(guardHold, 0.65);
+  guardPose = guardHold ? Math.min(1, guardPose + dt / 0.13) : Math.max(0, guardPose - dt / 0.32);
   if (!punchSide) return;
   const previous = punchTime;
   punchTime += dt;
-  if (previous < 0.12 && punchTime >= 0.12) {
+  const impact = windup + 0.105;
+  if (previous < impact && punchTime >= impact) {
     hitIndex = punchTarget();
     hitLight = hitIndex < 0 ? 0 : 1;
   }
-  const u = Math.max(0, Math.min(1, punchTime / 0.12, (0.36 - punchTime) / 0.20));
+  const u = Math.max(0, Math.min(1, (punchTime - windup) / 0.105, (impact + 0.205 - punchTime) / 0.16));
   punchPose = punchSide * u * u * (3 - 2 * u);
-  if (punchTime >= 0.36) punchSide = 0;
+  if (punchTime >= impact + 0.205) punchSide = 0;
 }
 // Restore the original material colors before each new flash, including replay seeks.
 const punchRed = new THREE.Color(0xff3020);
@@ -1664,7 +1674,7 @@ function snapFrame(t) {   // [t, x, z, yaw, pitch, bob, room, fade, scare, scare
   for (const c of chasers) f.push(c.pos.x, c.pos.z, c.active ? 1 : 0);
   f.push(playerArms.swing, playerArms.bob);
   for (const door of sideDoors) f.push(door.t);
-  f.push(punchPose, hitIndex, hitLight);
+  f.push(punchPose, hitIndex, hitLight, guardPose);
   return f.map(r3);
 }
 function snapshotSettings() {
@@ -2336,6 +2346,7 @@ function stateAt(t) {
   const pi = armIndex + 2 + sideDoors.length;
   if (A.length >= pi + 3 && B.length >= pi + 3) {
     s.punch = L(pi);
+    if (A.length > pi + 3 && B.length > pi + 3) s.guard = L(pi + 3);
     s.hit = A[pi + 1];
     s.light = A[pi + 2];
   }
@@ -2426,7 +2437,7 @@ if (RENDER) window.__render = {
     if (s.scare && !ui.scareImg.complete) await ui.scareImg.decode().catch(() => {});
     ui.title.style.opacity = titleOpacity(t);
     renderer.render(scene, camera);
-    if (s.armSwing !== undefined) playerArms.draw(renderer, camera.aspect, s.armSwing, s.armBob, s.punch);
+    if (s.armSwing !== undefined) playerArms.draw(renderer, camera.aspect, s.armSwing, s.armBob, s.punch, s.guard);
     return s;
   },
   async grab(i0, n, fps, q = 0.9) {   // n finished video frames as JPEG (base64): the scene plus the title, jumpscare and fade drawn on top
@@ -2525,7 +2536,7 @@ if (!RENDER) renderer.setAnimationLoop(() => {
   for (const b of bulbs) b.intensity = b.base * (0.95 + Math.random() * 0.08);
   const bs = rooms[playerRoom].bulbs; if (bs.length && Math.random() < 0.004) { const b = bs[Math.floor(Math.random() * bs.length)]; b.visible = false; setTimeout(() => { b.visible = true; }, 90); }
   renderer.render(scene, camera);
-  if (G.playing) playerArms.draw(renderer, camera.aspect, undefined, undefined, punchPose);
+  if (G.playing) playerArms.draw(renderer, camera.aspect, undefined, undefined, punchPose, guardPose);
 });
 
 window.__game = { G, pos, rooms, doors, chasers, R, names, cityAudio, toLocal, toWorld, roomAt, respawn, toggleDoor, startRecording, stopRecording, getTake: id => idb.get('take:' + id), cfg, sendTake, GH, setCount,

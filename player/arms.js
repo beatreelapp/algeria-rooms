@@ -71,22 +71,29 @@ export function createPlayerArms() {
       if (!elbow || !wrist || !knuckle) continue;
       const joints = [arm.bone, elbow, wrist];
       const rest = joints.map(b => b.quaternion.clone());
-      aim(arm.bone, elbow, new THREE.Vector3(-0.06 * arm.side, 0.02, -1));
-      aim(elbow, wrist, new THREE.Vector3(-0.45 * arm.side, 0.42, -1));
-      aim(wrist, knuckle, new THREE.Vector3(-0.35 * arm.side, 0.34, -1));
+      // Bend the elbow under the fist, keeping the upper arm anchored.
+      aim(arm.bone, elbow, new THREE.Vector3(0.06 * arm.side, -0.85, -1));
+      aim(elbow, wrist, new THREE.Vector3(-0.50 * arm.side, 1.14, -1));
+      aim(wrist, knuckle, new THREE.Vector3(-0.16 * arm.side, 1.15, -1));
+      const guard = joints.map(b => b.quaternion.clone());
+      arm.guard = guard[0];
+      joints.forEach((b, i) => b.quaternion.copy(rest[i]));
+      aim(arm.bone, elbow, new THREE.Vector3(-0.12 * arm.side, 0.20, -1));
+      aim(elbow, wrist, new THREE.Vector3(-0.48 * arm.side, 0.60, -1));
+      aim(wrist, knuckle, new THREE.Vector3(-0.46 * arm.side, 0.52, -1));
       arm.strike = arm.bone.quaternion.clone();
       arm.curl = [];
       joints.forEach((bone, i) => {
-        if (i) arm.curl.push({ bone, open: rest[i], closed: bone.quaternion.clone() });
+        if (i) arm.curl.push({ bone, open: rest[i], guard: guard[i], closed: bone.quaternion.clone() });
         bone.quaternion.copy(rest[i]);
       });
       // Fold the thumb across the curled fingers.
       const thumb = [1, 2, 3].map(i => get('finger_thumb' + i));
       if (thumb.every(Boolean)) {
         const open = thumb.map(b => b.quaternion.clone());
-        aim(thumb[0], thumb[1], new THREE.Vector3(-0.49 * arm.side, -0.83, -0.42));
-        aim(thumb[1], thumb[2], new THREE.Vector3(arm.side, -0.51, -0.38));
-        thumb[2].rotateZ(0.35 * arm.side);
+        aim(thumb[0], thumb[1], new THREE.Vector3(-0.64 * arm.side, -0.86, -0.64));
+        aim(thumb[1], thumb[2], new THREE.Vector3(arm.side, -0.32, -0.65));
+        thumb[2].rotateZ(0.68 * arm.side);
         thumb.forEach((bone, i) => {
           arm.curl.push({ bone, open: open[i], closed: bone.quaternion.clone(), finger: true });
           bone.quaternion.copy(open[i]);
@@ -94,7 +101,7 @@ export function createPlayerArms() {
       }
       for (const [finger, angles] of Object.entries(relaxedCurl)) {
         if (finger === 'thumb') continue;
-        const fist = [1.32, 1.55, 1.06];
+        const fist = [1.14, 1.32, 0.9];
         angles.forEach((angle, i) => {
           const bone = get('finger_' + finger + (i + 1));
           if (!bone) return;
@@ -117,7 +124,7 @@ export function createPlayerArms() {
     swing = Math.sin(phase) * Math.sqrt(weight);
     bob = -0.006 * (1 - Math.cos(2 * phase)) * weight;
   }
-  function draw(renderer, aspect, armSwing = swing, armBob = bob, punch = 0) {
+  function draw(renderer, aspect, armSwing = swing, armBob = bob, punch = 0, guard = Math.abs(punch)) {
     if (!handsRig.children.length) return;
     if (camera.aspect !== aspect) {
       camera.aspect = aspect;
@@ -126,15 +133,20 @@ export function createPlayerArms() {
     const spread = (aspect - 0.52) * 0.30 / 0.085;
     for (const arm of walkingArms) {
       const reach = arm.strike ? Math.max(0, arm.side * punch) : 0;
-      arm.bone.position.copy(arm.anchor).addScaledVector(arm.outward, spread * (1 - reach));
+      const raised = arm.guard ? guard : 0;
+      const offset = THREE.MathUtils.lerp(spread, THREE.MathUtils.clamp(spread * 0.55, -0.55, 1.5), raised);
+      arm.bone.position.copy(arm.anchor).addScaledVector(arm.outward, offset * (1 - reach));
       arm.bone.quaternion.setFromAxisAngle(arm.axis, arm.side * armSwing * 0.34).multiply(arm.rest);
+      if (raised) arm.bone.quaternion.slerp(arm.guard, raised);
       if (reach) arm.bone.quaternion.slerp(arm.strike, reach);
-      if (reach || arm.wasPunching) {
+      if (raised || reach || arm.wasPunching) {
         for (const joint of arm.curl) {
-          joint.bone.quaternion.copy(joint.open).slerp(joint.closed, joint.finger ? Math.min(1, reach * 2.8) : reach);
+          const rotation = joint.bone.quaternion.copy(joint.open);
+          if (joint.finger) rotation.slerp(joint.closed, Math.min(1, raised * 1.65 + reach));
+          else rotation.slerp(joint.guard, raised).slerp(joint.closed, reach);
         }
       }
-      arm.wasPunching = !!reach;
+      arm.wasPunching = !!(raised || reach);
     }
     handsRig.position.y = armBob;
     const autoClear = renderer.autoClear;
