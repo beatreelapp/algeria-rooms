@@ -247,6 +247,7 @@ label.chk input{width:22px;height:22px;accent-color:var(--lamp)}
   <details id="jobMonitor">
     <summary>مراقبة الخوادم <span id="jobState" role="status"></span></summary>
     <div class="note">آخر نتائج مهام اللعبة والاتصال</div>
+    <div class="note" role="status" id="jobQueue" hidden></div>
     <div id="jobRows"></div>
     <h4>فحص الخدمات</h4>
     <div class="row"><button id="serviceCheck" class="btn pri">فحص الآن</button><button id="serviceLatest" class="btn">آخر نتيجة</button></div>
@@ -1875,7 +1876,7 @@ let currentTake = null;
 function closeTakeSheet() { $('#takeSheet').classList.add('hidden'); if (P.panel.classList.contains('hidden')) setQuiet(false); if (started && ui.win.classList.contains('hidden') && P.panel.classList.contains('hidden')) G.playing = true; }
 $('#tkLater').addEventListener('click', closeTakeSheet);
 $('#tkDel').addEventListener('click', () => { deleteTake(currentTake); closeTakeSheet(); });
-$('#tkSend').addEventListener('click', async () => { const ok = await sendTake(currentTake, $('#tkStatus')); if (ok) setTimeout(closeTakeSheet, 1600); });
+$('#tkSend').addEventListener('click', async () => { const id=currentTake, ok = await sendTake(id, $('#tkStatus')); if (ok) setTimeout(()=>{if(currentTake===id && !$('#takeSheet').classList.contains('hidden')) closeTakeSheet();},1600); });
 
 // ---------- storage on this device ----------
 const idb = (() => {
@@ -2295,7 +2296,7 @@ function watchRender() {   // runs while some take is being made; stops by itsel
   const step = async () => {
     try { await renderProgress(); if (Date.now() - RW.runAt > 20000) { RW.runAt = Date.now(); await refreshVideos(); renderTakes(); } } catch (e) {}
     drawRendering();
-    if (cfg.takes.some(t => t.status === 'sent')) RW.timer = setTimeout(step, 7000); else { clearInterval(RW.tick); drawRendering(); }
+    if (cfg.takes.some(t => t.status === 'sent')) RW.timer = setTimeout(step, 7000); else { clearInterval(RW.tick); RW.tick=0; drawRendering(); }
   };
   step();
 }
@@ -2490,13 +2491,14 @@ const ghError = st => st === 401 ? 'الرمز غير صحيح أو انتهت �
 const blobB64 = blob => new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1]); fr.onerror = rej; fr.readAsDataURL(blob); });
 async function ghPut(path, blob, msg, sha) {
   const r = await ghFetch('/contents/' + path, { method: 'PUT', body: JSON.stringify(Object.assign({ message: msg, content: await blobB64(blob) }, sha ? { sha } : {})) });
-  if (r.status === 422) return; if (!r.ok) throw new Error(ghError(r.status));
+  if (r.status === 422 && path.startsWith('media/') && await ghExists(path)) return; if (!r.ok) throw new Error(ghError(r.status));
 }
 async function ghExists(path) { const r = await ghFetch('/contents/' + path); if (r.status === 200) return true; if (r.status === 404) return false; throw new Error(ghError(r.status)); }
 const ON_GITHUB = /\.github\.io$/.test(location.hostname);
 const GH_HOME = 'https://beatreelapp.github.io/algeria-rooms/';
 if (!ON_GITHUB) { const w = $('#ghWhere'); w.hidden = false; w.append(GH_HOME); }
 $('#ghSave').addEventListener('click', async () => {
+  if(jobsManager.writing()) return toast('انتظر اكتمال الإرسال قبل تغيير الاتصال.',3000);
   GH.repo = $('#ghRepo').value.trim().replace(/^https?:\/\/github\.com\//, '').replace(/\/$/, '');
   GH.token = $('#ghToken').value.replace(/\s+/g, '');   // spaces or line breaks copied with the token are dropped
   const st = $('#ghStatus'), bad = t => { monitor.report('github','fail',t); st.className = 'note bad'; st.textContent = t; };
@@ -2514,7 +2516,73 @@ function takeRefs(S) {
   for (const list of S.objects || []) for (const item of list) addRef(item.model);
   return refs;
 }
-async function sendTake(id, statusEl) {
+// One writer for factory and take submissions. Rendering is remote and does
+// not hold the writer, but another take would cancel the active render.
+function createJobManager() {
+  const queue=[];
+  let active=null;
+  const rendering=()=>cfg.takes.some(t=>t.status==='sent');
+  const pending=key=>active?.key===key || queue.some(t=>t.key===key);
+  function draw(){
+    const out=$('#jobQueue');
+    const info=[];
+    if(active) info.push('جارٍ الإرسال · '+active.label);
+    if(queue.length) info.push('في الانتظار · '+queue.length+' · '+queue[0].label);
+    if(rendering() && queue.some(t=>t.video)) info.push('تُرسل اللقطة التالية بعد اكتمال الفيديو الحالي.');
+    out.textContent=info.join(' — ');
+    out.hidden=!info.length;
+  }
+  async function pump(){
+    if(active){draw();return;}
+    const i=queue.findIndex(t=>!t.video || !rendering());
+    if(i<0){draw();return;}
+    const task=active=queue.splice(i,1)[0];
+    draw();
+    try {
+      if(task.repo!==GH.repo) throw Error('تغيّر المستودع. أعد الإرسال.');
+      task.resolve(await task.execute());
+    } catch(err) {
+      task.failed(err);
+      task.resolve(false);
+    } finally {active=null; pump();}
+  }
+  function submit(key,label,video,execute,failed){
+    if(pending(key)) return Promise.resolve(false);
+    return new Promise(resolve=>{
+      queue.push({key,label,video,execute,failed,resolve,repo:GH.repo});
+      pump();
+    });
+  }
+  function cancelQueued(key){
+    const i=queue.findIndex(t=>t.key===key);
+    if(i>=0){queue.splice(i,1)[0].resolve(false);draw();}
+  }
+  function verify(job,items){
+    if(!Array.isArray(items) || !items.length) throw Error('نتيجة المصنع فارغة.');
+    const keys=job.expected || (job.kind==='guest' ? [guestItem(job.k,job.j)?.key] :
+      job.kind==='object' ? ['obj-'+job.object.h] : buildItems(job.k).map(it=>it.key));
+    if(items.some(it=>!it || !keys.includes(it.key)) || new Set(items.map(it=>it.key)).size!==items.length)
+      throw Error('نتيجة المصنع لا تطابق الطلب.');
+    if(job.kind==='guest' && guestItem(job.k,job.j)?.key!==keys[0])
+      throw Error('تغيّرت صورة الضيف. احتفظنا بالشخصية الحالية.');
+  }
+  return {submit,pump,pending,cancelQueued,verify,writing:()=>!!active, sending:key=>active?.key===key};
+}
+const jobsManager=createJobManager();
+function sendTake(id,statusEl){
+  const key='video:'+id;
+  const say=msg=>{if(statusEl) statusEl.textContent=msg;};
+  const take=cfg.takes.find(t=>t.id===id);
+  if(!take || !['saved','failed'].includes(take.status) || jobsManager.pending(key)){
+    say('اللقطة أُرسلت أو تنتظر دورها.');return Promise.resolve(false);
+  }
+  say('اللقطة في طابور الإرسال. يمكنك متابعة اللعب.');
+  const result=jobsManager.submit(key,'لقطة فيديو',true,()=>uploadTake(id,statusEl),
+    err=>{monitor.unsent.add(id);monitor.videos();say(err.message);});
+  if(cfg.takes.some(t=>t.status==='sent') && !RW.tick) watchRender();
+  return result;
+}
+async function uploadTake(id, statusEl) {
   const say = (t, cls = 'note') => { if (statusEl) { statusEl.className = cls; statusEl.textContent = t; } };
   if (!GH.repo || !GH.token) { say('أدخل اسم المستودع والرمز في «الإعدادات» أولًا.', 'note bad'); return false; }
   const take = await idb.get('take:' + id); if (!take) { say('لم أجد هذه اللقطة.', 'note bad'); return false; }
@@ -2523,21 +2591,29 @@ async function sendTake(id, statusEl) {
     for (const ref of refs.values()) {
       i++; say(`أرفع الصور والأصوات (${i} من ${refs.size})…`);
       const path = `media/${ref.h}.${ref.ext}`;
-      if (!(await ghExists(path))) { const blob = await idb.get('m:' + ref.h); if (blob) await ghPut(path, blob, 'media ' + ref.h); }
+      if (!(await ghExists(path))) { const blob = await idb.get('m:' + ref.h); if (!blob) throw Error('ملف من ملفات اللقطة غير موجود على الهاتف.'); await ghPut(path, blob, 'media ' + ref.h); }
     }
     say('أرسل اللقطة…');
     const fr = await ghFetch(`/contents/videos/${id}.failed.txt`);
-    if (fr.ok) { const j = await fr.json(); await ghFetch(`/contents/videos/${id}.failed.txt`, { method: 'DELETE', body: JSON.stringify({ message: 'retry ' + id, sha: j.sha }) }); }
+    if (!fr.ok && fr.status!==404) throw Error(ghError(fr.status));
+    if (fr.ok) { const j = await fr.json(); const removed=await ghFetch(`/contents/videos/${id}.failed.txt`, { method: 'DELETE', body: JSON.stringify({ message: 'retry ' + id, sha: j.sha }) }); if(!removed.ok) throw Error(ghError(removed.status)); }
     const tp = `takes/${id}.json`, ex = await ghFetch('/contents/' + tp), sha = ex.ok ? (await ex.json()).sha : undefined;
+    if (!ex.ok && ex.status!==404) throw Error(ghError(ex.status));
     await ghPut(tp, new Blob([JSON.stringify(Object.assign({}, take, { sent: Date.now() }))], { type: 'application/json' }), 'take ' + id, sha);
     const t = cfg.takes.find(x => x.id === id); if (t) { monitor.unsent.delete(id); t.status = 'sent'; t.sentAt = Date.now(); } saveCfg(); renderTakes(); watchRender();
     say('أُرسلت ✓ الفيديو يجهز خلال دقائق، وستجده في «فيديوهاتي».', 'note ok'); return true;
   } catch (e) { monitor.unsent.add(id); monitor.videos(); say(String(e.message || e), 'note bad'); return false; }
 }
-function deleteTake(id) { monitor.unsent.delete(id); idb.del('take:' + id); cfg.takes = cfg.takes.filter(x => x.id !== id); saveCfg(); renderTakes(); }
+function deleteTake(id) {
+  if(jobsManager.sending('video:'+id)){
+    toast('انتظر اكتمال إرسال اللقطة وإنتاجها.',3000);return;
+  }
+  if(cfg.takes.some(t=>t.id===id && t.status==='sent') && !confirm('حذف المتابعة من الهاتف قد يسمح للفيديو التالي بقطع الإنتاج الجاري. هل تريد المتابعة؟')) return;
+  jobsManager.cancelQueued('video:'+id);
+  monitor.unsent.delete(id); idb.del('take:' + id); cfg.takes = cfg.takes.filter(x => x.id !== id); saveCfg(); renderTakes(); }
 const STATUS = { saved: 'محفوظة في الهاتف', sent: 'أُرسلت، الفيديو قيد الصنع', ready: 'الفيديو جاهز ✓', failed: 'تعذّر صنع الفيديو، أرسلها مرة أخرى' };
 function renderTakes() {
-  monitor.videos();
+  monitor.videos(); jobsManager.pump();
   const el = $('#takesList');
   if (!cfg.takes.length) { el.innerHTML = '<p class="note">لا توجد لقطات بعد. اضغط «● سجّل» أثناء اللعب.</p>'; return; }
   el.innerHTML = cfg.takes.map(t => `<div class="li" data-id="${t.id}"><b></b><small></small>${t.status === 'saved' || t.status === 'failed' ? '<button class="btn pri" data-a="send">أرسل</button>' : ''}<button class="btn" data-a="del">احذف</button></div>`).join('');
@@ -2550,7 +2626,7 @@ $('#takesList').addEventListener('click', async e => {
 // ---------- the wall factory: GitHub turns a city's pictures into 3D walls; meanwhile the game stands still and shows how far it got ----------
 const BSTEPS_ALL = {
   walls: [['', 'في الطابور… GitHub يجهّز العامل', 30], ['Get the pictures', 'يأخذ الصور…', 15], ['Tools', 'يحضّر أدوات الذكاء…', 100], ['Depth', 'يعرف القريب والبعيد في كل صورة…', 45], ['Save', 'يحفظ الجدران…', 20]],
-  guest: [['', 'في الطابور… GitHub يجهّز العامل', 30], ['Get the pictures', 'يأخذ الصورة…', 15], ['Tools', 'يحضّر الأدوات…', 40], ['Shape', 'Hugging Face يصنع الشخصية من الصورة…', 240], ['Save', 'يخفف الضيف ويحفظه…', 20]] };
+  guest: [['', 'في الطابور… GitHub يجهّز العامل', 30], ['Get the pictures', 'يأخذ الصورة…', 15], ['Tools', 'يحضّر الأدوات…', 40], ['Shape', 'المصنع يصنع الشخصية من الصورة…', 240], ['Save', 'يخفف الضيف ويحفظه…', 20]] };
 BSTEPS_ALL.object = BSTEPS_ALL.guest.map((step,i) => i === 3 ? ['Shape','يحوّل الصورة إلى مجسّم…',200] :
   i === 4 ? ['Save','يحفظ الغرض الخفيف…',20] : step);
 let BSTEPS = BSTEPS_ALL.walls;
@@ -2584,12 +2660,21 @@ function guestItem(k, j) {   // the guest's own picture, or the built-in one
   return g.img ? { key: g.img.h, ref: g.img } : def ? { key: 'guest-'+guestSource(g,k,j).join('-'), src: def } : null;
 }
 async function startBuild(k, j = null, object = null) {
-  if (B.job) return;
+  if (B.job || jobsManager.pending('factory')) return;
   if (!GH.repo || !GH.token) { toast('اربط GitHub أولًا في «التصوير والفيديوهات»: المصنع يعمل هناك.', 3500); return; }
   const guest = j !== null, gi = guest ? guestItem(k, j) : null, items = object ? [{ key: 'obj-' + object.h, ref: object }] : guest ? (gi ? [gi] : []) : buildItems(k);
   if (!items.length) { toast(guest ? 'اختر صورة للضيف أولًا: الجسم كاملًا، والخلفية سادة.' : `اختر صورة لـ${names[k]} أولًا.`, 3500); return; }
   B.job = { id: `${Date.now().toString(36)}-${k}${guest ? '-g' + j : ''}`, kind: object ? 'object' : guest ? 'guest' : 'walls', object, k, j, t0: Date.now(), sha: '', runId: 0, phase: 'send' }; B.actions = true;
-  showBuild(); setStage(0, 'يرسل الصور إلى المصنع…');
+  const job=B.job;
+  job.expected=items.map(it=>it.key);
+  showBuild(); setStage(0, 'ينتظر دوره في طابور الإرسال…');
+  return jobsManager.submit('factory',bui.title.textContent,false,async ()=>{
+    setStage(0,'يرسل الصور إلى المصنع…');
+    await submitBuild(job,items);
+  },err=>buildFailed(err.message));
+}
+async function submitBuild(job,items) {
+  const {k,j,object}=job, guest=j!==null;
   try {
     const list = [];
     for (const it of items) {
@@ -2611,7 +2696,7 @@ async function findRun(j) {   // the GitHub run that builds this job, if the key
   if (r.status === 403 || r.status === 404) { B.actions = false; return null; }
   if (!r.ok) return null;
   const d = await r.json(), run = j.runId ? d : (d.workflow_runs || [])[0];
-  if (run && !j.runId) { j.runId = run.id; saveCfg(); }
+  if (run && j===B.job && !j.runId) { j.runId = run.id; saveCfg(); }
   return run || null;
 }
 async function runStage(run) {   // which of the factory's steps is working now
@@ -2626,24 +2711,30 @@ async function pollBuild() {
   clearTimeout(B.timer); const j = B.job; if (!j || j.phase !== 'wait') return;
   try {
     const run = await findRun(j), age = (Date.now() - j.t0) / 1000;
+    if(j!==B.job || j.phase!=='wait' || bui.cancel.disabled) return;
     if (run) {
       if (run.status === 'completed') return finishBuild(run.conclusion);
-      setStage(run.status === 'in_progress' ? await runStage(run) : 0);
+      const stage=run.status === 'in_progress' ? await runStage(run) : 0;
+      if(j!==B.job || j.phase!=='wait' || bui.cancel.disabled) return;
+      setStage(stage);
     } else {
-      const d = await readDone(j); if (d) return finishBuild('success', d);
+      const d = await readDone(j); if(j!==B.job || j.phase!=='wait' || bui.cancel.disabled) return; if (d) return finishBuild('success', d);
       if (B.actions && age > 360) return buildFailed('لم يبدأ المصنع على GitHub. أعد المحاولة بعد قليل.');
       if (!B.actions) { let t = age, i = 0; while (i < BSTEPS.length - 1 && t > BSTEPS[i][2]) t -= BSTEPS[i++][2]; setStage(i); }   // the key cannot see the run: guess the step from the time
       if (age > 1800) return buildFailed('تأخر المصنع كثيرًا. أعد المحاولة.');
     }
   } catch (e) {}   // the internet dropped for a moment: just ask again
-  B.timer = setTimeout(pollBuild, 6000);
+  if (j===B.job && j.phase==='wait' && !bui.cancel.disabled) B.timer = setTimeout(pollBuild, 6000);
 }
 async function finishBuild(conclusion, done) {
   const j = B.job; clearTimeout(B.timer);
+  bui.cancel.classList.add('hidden');
   try {
     done = done || await readDone(j);
     if (!done) return conclusion === 'cancelled' ? buildEnd('bad', 'أُلغي البناء. لم يتغير شيء.') : buildFailed('تعذّر البناء على GitHub. أعد المحاولة بعد قليل.');
-    const good = (done.items || []).filter(i => i.ok);
+    if(done.id!==j.id) throw Error('نتيجة المصنع تخصّ طلباً آخر.');
+    jobsManager.verify(j,done.items);
+    const good = done.items.filter(i => i.ok);
     if (j.kind === 'object') {
       const it = done.items?.[0];
       if (!it?.ok || it.key !== 'obj-' + j.object.h) return buildFailed(it?.quota ? 'انتهت الحصة المتاحة. جرّب لاحقًا.' : 'تعذّر تحويل الغرض. جرّب صورة واضحة بخلفية بسيطة.');
@@ -2652,6 +2743,7 @@ async function finishBuild(conclusion, done) {
       if (!r.ok) throw new Error(ghError(r.status));
       const data = await r.blob();
       const model = await storeMedia(data.slice(0,data.size,'model/gltf-binary'), 'object.glb');
+      if(!data.size || !await idb.get('m:'+model.h)) throw Error('تعذّر حفظ الغرض على الهاتف.');
       if (j !== B.job || j.phase !== 'wait') return;
       j.placed = await objects.add(j.k, model, j.object, j.id);
       return buildEnd('done','✓ جاهز! اختر مكان الغرض بإصبعك، ثم احفظه.');
@@ -2662,13 +2754,24 @@ async function finishBuild(conclusion, done) {
       setStage(4, 'ينزّل الضيف إلى الهاتف…');
       const r = await ghFetch(`/contents/guests3d/${it.key}.glb`, { accept: 'application/vnd.github.raw' }); if (!r.ok) throw new Error(ghError(r.status));
       const b = await r.blob(), ref = await storeMedia(b.slice(0, b.size, 'model/gltf-binary'), 'guest.glb'); ref.name = 'من صورتك';
-      const g = R[j.k].guests[j.j]; if (g) { g.model = ref; g.turn = 0; saveCfg(); await loadChaserModel(chaserOf(j.k, j.j)); rowUI(j.k); }
+      const g=R[j.k].guests[j.j], c=chaserOf(j.k,j.j);
+      if(!g || !c || !await idb.get('m:'+ref.h)) throw Error('تعذّر حفظ المجسّم على الهاتف.');
+      await guestGLTF(ref);
+      jobsManager.verify(j,done.items);
+      const old=g.model, turn=g.turn;
+      g.model=ref; g.turn=0;
+      await loadChaserModel(c);
+      if(!c.model){
+        g.model=old; g.turn=turn; await loadChaserModel(c);
+        throw Error('تعذّر عرض المجسّم. استعدنا الشخصية السابقة.');
+      }
+      saveCfg(); rowUI(j.k);
       return buildEnd('done', it.rigged ? `✓ جاهز! الضيف ${j.j + 1} في ${names[j.k]} صار ثلاثي الأبعاد ويمشي. غيّر «حركته» من إعداداته (زومبي، جري، رقص…).` : `✓ جاهز! الضيف ${j.j + 1} في ${names[j.k]} صار ثلاثي الأبعاد، لكن العظام لم تنجح فبقي تمثالًا. إذا كان يمشي إلى الخلف، اضغط «أدِره».`);
     }
     setStage(4, 'ينزّل الجدران إلى الهاتف…');
     for (const it of good) {
       const r = await ghFetch(`/contents/depth/${it.key}.png`, { accept: 'application/vnd.github.raw' }); if (!r.ok) throw new Error(ghError(r.status));
-      const b = await r.blob(); await idb.put('depth:' + it.key, b.slice(0, b.size, 'image/png')); depthCache.delete(it.key);
+      const b = await r.blob(); if (!b.size || !await idb.put('depth:' + it.key, b.slice(0, b.size, 'image/png'))) throw Error('تعذّر حفظ بروز الجدران على الهاتف.'); depthCache.delete(it.key);
     }
     if (!good.length) return buildFailed('لم يستطع المصنع قراءة الصور. ' + (((done.items || [])[0] || {}).error || ''));
     await loadWalls(j.k); rowUI(j.k);
@@ -2699,14 +2802,16 @@ bui.enter.addEventListener('click', () => {
   closePanel(); startOrResume(); respawn(k);
 });
 bui.cancel.addEventListener('click', async () => {
-  const j = B.job; if (!j || j.phase !== 'wait') return; bui.cancel.disabled = true;
+  const j = B.job; if (!j || j.phase !== 'wait' || bui.cancel.classList.contains('hidden')) return; bui.cancel.disabled = true; clearTimeout(B.timer);
   try {
     if (j.runId) { const r = await ghFetch(`/actions/runs/${j.runId}/cancel`, { method: 'POST' }); if (!r.ok && r.status !== 409) throw new Error('cancel'); }
     const f = await ghFetch(`/contents/factory/jobs/${j.id}.json`);
-    if (f.ok) await ghFetch(`/contents/factory/jobs/${j.id}.json`, { method: 'DELETE', body: JSON.stringify({ message: 'cancel ' + j.id, sha: (await f.json()).sha }) });
+    if(!f.ok && f.status!==404) throw Error('cancel');
+    if (f.ok) {const removed=await ghFetch(`/contents/factory/jobs/${j.id}.json`, { method: 'DELETE', body: JSON.stringify({ message: 'cancel ' + j.id, sha: (await f.json()).sha }) }); if(!removed.ok) throw Error('cancel'); }
     buildEnd('bad', 'أُلغي البناء. لم يتغير شيء.');
   } catch (e) { toast('لا أستطيع الإلغاء الآن. انتظر حتى ينتهي.', 3500); }
   bui.cancel.disabled = false;
+  if(j===B.job && j.phase==='wait') pollBuild();
 });
 
 let VIDS = [];   // the videos on GitHub: {id, name, path, sha, size, num}
