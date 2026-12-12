@@ -252,7 +252,7 @@ setTimeout(function () { if (!window.__ready) window.__fail('تعذّر تحمي
 import * as THREE from 'three';
 import { createPlayerArms } from './player/arms.js?v=guard1';
 import { createRoomMap } from './player/room-map.js';
-import { createBagThrows } from './player/bag-throws.js';
+import { paintEnemyHealth, restorePose, fall } from './player/knockout.js';
 import { drawHealthBar } from './player/health-bar.js';
 import { createStartRoomLook, START_ROOM_LOOK } from './player/start-room.js';
 {
@@ -431,8 +431,6 @@ function sunGlow() {   // the sun seen through the dust: no edge, only light
 }
 const streetReady = new Promise(res => new THREE.TextureLoader().load('floors/street.jpg', t => res(t), undefined, () => res(null)));   // the city street under your feet
 const world = new THREE.Group(); scene.add(world);
-const bagThrows = createBagThrows(world, inRoom);
-if (!RENDER) bagThrows.load();
 function add(geo, mat, x = 0, y = 0, z = 0, parent = world) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); parent.add(m); return m; }
 function rectGeo(x0, y0, x1, y1) { const s = new THREE.Shape(); s.moveTo(x0, y0); s.lineTo(x1, y0); s.lineTo(x1, y1); s.lineTo(x0, y1); s.closePath(); return new THREE.ShapeGeometry(s); }
 const doorCenters = value => value == null ? [] : Array.isArray(value) ? value : [value];
@@ -983,7 +981,7 @@ function makeChaser(k, j) {
   const r = rooms[k], sp = SPOTS[j], lx = sp[0] === 0 ? 0 : r.s * sp[0] * (r.w / 2 - 1.3), H0 = toWorld(r, lx, -r.d * sp[1]);
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ transparent: true, alphaTest: 0.05, side: THREE.DoubleSide }));
   world.add(mesh);
-  const c = { idx: chasers.length, k, j, home: new THREE.Vector3(H0.x, 0, H0.z), pos: new THREE.Vector3(H0.x, 0, H0.z), room: k, mesh, active: false, sounding: false,
+  const c = { idx: chasers.length, hp: 100, fallAge: 0, facing: 0, k, j, home: new THREE.Vector3(H0.x, 0, H0.z), pos: new THREE.Vector3(H0.x, 0, H0.z), room: k, mesh, active: false, sounding: false,
     wait: 0, blocked: 0, nav: false, aspect: 0.8, url: '', custom: false, buf: null, trim: [0, 0], voice: null, tok: 0, dead: false };
   c.icon = new THREE.Sprite(new THREE.SpriteMaterial({ map: ICONS[0], fog: false, toneMapped: false, transparent: true, depthWrite: false })); c.icon.visible = false; world.add(c.icon);
   chasers.push(c); if (listener) addVoice(c); setGuestPlaceholder(c);
@@ -991,6 +989,7 @@ function makeChaser(k, j) {
 }
 function rebuildChasers() {   // one guest object per guest the settings ask for, in a fixed order (city, then place in line)
   for (const c of chasers) {
+    if (c.bar) { world.remove(c.bar); c.bar.material.dispose(); }
     c.dead = true; c.tok++;
     if (c.voice) { try { if (c.voice.isPlaying) c.voice.stop(); } catch (e) {} try { c.voice.gain.disconnect(); } catch (e) {} }
     dropModel(c); world.remove(c.icon); c.icon.material.dispose(); world.remove(c.mesh); c.mesh.geometry.dispose(); if (c.mesh.material.map) c.mesh.material.map.dispose(); c.mesh.material.dispose();
@@ -1034,11 +1033,16 @@ async function loadChaserModel(c) {
     root.updateMatrixWorld(true); const box = new THREE.Box3().setFromObject(root, true), h = Math.max(0.01, box.max.y - box.min.y), holder = new THREE.Group();   // measured as posed (bones included)
     const soleSamples = gltf.animations.length ? collectSoleSamples(root, box, h) : [];
     const grounded = new THREE.Group();
-    holder.add(grounded); grounded.add(root); grounded.position.y = -box.min.y;
+    const pivot = new THREE.Group(), joints = {}, contactMeshes = [];
+    root.traverse(o => {
+      if (o.isBone) joints[o.name] = o;
+      if (o.isMesh && o.geometry.attributes.position) contactMeshes.push(o);
+    });
+    holder.add(pivot); pivot.add(grounded); grounded.add(root); grounded.position.y = -box.min.y;
     const sh = new THREE.Mesh(new THREE.PlaneGeometry(h * 0.6, h * 0.6), new THREE.MeshBasicMaterial({ map: SHADOW, transparent: true, depthWrite: false }));
     sh.rotation.x = -Math.PI / 2; sh.position.y = h * 0.004; holder.add(sh); world.add(holder);
     c.model = { holder, grounded, groundY: -box.min.y, soleSamples, h, mixer: new THREE.AnimationMixer(root), anims: gltf.animations, acts: new Set(), sets: {}, face: null,
-      bagArm: root.getObjectByName('upperarm_r'), bagHand: root.getObjectByName('hand_r') }; c.mesh.visible = false;
+      pivot, joints, contactMeshes, shadow: sh }; c.mesh.visible = false;
   } catch (e) { if (!RENDER && !want.path) toast('تعذّر فتح مجسّم الضيف. تأكد أنه ملف GLB.', 3500); }   // a built-in one may not be made yet: then the picture stays
 }
 function dropModel(c) {
@@ -1083,7 +1087,8 @@ function collectSoleSamples(root, box, height) {
 
 function placeModel(c, t) {   // where it stands, where it looks, and how its legs move: all from the time and its speed, so the video shows the same
   const M = c.model, s = G.size / M.h; let vx = 0, vz = 0;
-  if (RENDER) { if (c.vel) { vx = c.vel.x; vz = c.vel.z; } }
+  if (c.hp === 0) { M.vx = M.vz = 0; M.lt = null; }
+  else if (RENDER) { if (c.vel) { vx = c.vel.x; vz = c.vel.z; } }
   else {
     const dt = M.lt != null ? t - M.lt : 0;
     if (dt > 0 && M.lp) { const dx = c.pos.x - M.lp.x, dz = c.pos.z - M.lp.z; if (Math.hypot(dx, dz) < 1.5) { vx = dx / dt; vz = dz / dt; } }
@@ -1092,13 +1097,14 @@ function placeModel(c, t) {   // where it stands, where it looks, and how its le
   }
   const v = Math.hypot(vx, vz), moving = Math.min(1, Math.max(0, (v - 0.15) / 0.35));
   const tgt = moving > 0.3 ? Math.atan2(vx, vz) : Math.atan2(camera.position.x - c.pos.x, camera.position.z - c.pos.z);
-  if (RENDER || M.face == null) M.face = tgt; else M.face += Math.atan2(Math.sin(tgt - M.face), Math.cos(tgt - M.face)) * Math.min(1, (t - (M.ft || t)) * 7);
+  if (c.hp === 0) M.face = c.facing;
+  else if (RENDER || M.face == null) M.face = tgt; else M.face += Math.atan2(Math.sin(tgt - M.face), Math.cos(tgt - M.face)) * Math.min(1, (t - (M.ft || t)) * 7);
   M.ft = t;
   const turn = ((R[c.k].guests[c.j] || {}).turn || 0) * Math.PI / 2, still = !M.anims.length;   // no animation: a statue that hops and sways
   M.holder.position.set(c.pos.x, still ? Math.abs(Math.sin(t * (c.active ? 9 : 2) + c.k)) * (c.active ? 0.12 : 0.03) : 0, c.pos.z); M.holder.scale.setScalar(s);
   M.holder.rotation.set(0, M.face + turn, still ? Math.sin(t * (c.active ? 9 : 2) + c.j) * 0.06 * moving : 0);
   if (still) return;
-  const st = guestStyle(c), S = moveSet(M, st), nom = (2.45 + c.k * 0.08) * (1 - c.j * 0.05) * G.speed, size = G.size / 1.8;
+  const st = c.hp === 0 ? "walk" : guestStyle(c), S = moveSet(M, st), nom = (2.45 + c.k * 0.08) * (1 - c.j * 0.05) * G.speed, size = G.size / 1.8;
   const useRun = st === 'run' || (st === 'auto' && nom > 1.9 * size), mv = st === 'auto' || st === 'walk' || st === 'run' ? (useRun ? S.run : S.walk) : S.move;
   const ref = st === 'zombie' || st === 'crouch' ? 0.9 : useRun ? 3.2 : 1.3, rate = st === 'dance' ? 1 : Math.min(2, Math.max(0.4, nom / (ref * size)));   // the legs keep pace with the feet, so they do not slide
   const rest = (c.active && S.door) || S.idle;   // waiting at the door it talks or shakes its head; at home it just stands
@@ -1304,8 +1310,6 @@ function setReplayDoorLayout(multiple) {
   }
 }
 const FX = { fade: 0, fadeTarget: 0, scare: 0, scareStart: 0 };   // scare: the index + 1 of the guest who caught you
-const BAG_DAMAGE = 20, HIT_COOLDOWN = 0.65, FLASH_DURATION = 0.28;
-let lastBagHit = -Infinity;
 let paintedHealth;
 function paintHealth(value) {
   if (value === paintedHealth) return;
@@ -1321,29 +1325,20 @@ function setHealth(value) {
   paintHealth(value);
   if (changed) ev('health', value);
 }
-function damageFromBag(chaser, time) {
-  if (G.busy || time - lastBagHit < HIT_COOLDOWN) return false;
-  lastBagHit = time;
-  setHealth(Math.max(0, G.health - BAG_DAMAGE));
-  if (G.health === 0) caught(chaser);
-  return true;
-}
-function flashOpacity(age) {
-  return Math.max(0, 1 - age / FLASH_DURATION);
-}
 const wait = ms => new Promise(r => setTimeout(r, ms));
 let toastTimer;
 function toast(msg, ms) { ui.toast.textContent = msg; ui.toast.style.opacity = 1; clearTimeout(toastTimer); toastTimer = setTimeout(() => { ui.toast.style.opacity = 0; }, ms); }
 function setRoomTag(k) { ui.roomTag.textContent = k === 0 ? 'البداية' : k === 11 ? 'الصحراء' : names[k]; }
 function spawnAt(k) { const r = rooms[k], P = toWorld(r, k ? r.ex : 0, GRID ? -r.d / 2 : k ? -1.0 : -1.2);
   if (GRID && r.prop) P.x += r.prop.r + 0.9; pos.set(P.x, 1.6, P.z); yaw = r.yaw; pitch = 0; }
-function wakeRoom(k, delay) { for (const c of chasers) if (c.k === k && !c.active) activate(c, delay + c.j * 0.6); }
+function wakeRoom(k, delay) { for (const c of chasers) if (c.k === k && c.hp > 0 && !c.active) activate(c, delay + c.j * 0.6); }
 function respawn(k) {
   setHealth(100);
-  lastBagHit = -Infinity;
-  bagThrows.reset();
-  ev('bagReset');
-  for (const c of chasers) { deactivate(c); c.pos.copy(c.home); c.room = c.k; c.nav = false; }
+  for (const c of chasers) {
+    deactivate(c);
+    if (c.hp !== 100) ev('enemy', [c.idx, 100, 0, 0]);
+    c.hp = 100; c.fallAge = 0; c.pos.copy(c.home); c.room = c.k; c.nav = false;
+  }
   for (const door of movingDoors) { door.target = 0; setDoorT(door, 0); }
   spawnAt(k); playerRoom = k; updateLights(k); setRoomTag(k); wakeRoom(k, 1.4);
 }
@@ -1385,25 +1380,27 @@ function applyFX(fade, scare, scareT, flash) {
 }
 
 // ---------- guests chase you; doors stop them ----------
-function placeChasers(t, scare = 0, bagPose = bagThrows.livePose) {
+function placeChasers(t, scare = 0) {
   for (const c of chasers) {
-    const bobY = c.model ? 0 : Math.sin(t * (c.active ? 9 : 2) + c.k + c.j * 1.7) * (c.active ? 0.07 : 0.04);
-    const gesture = bagPose(c);
+    const down = c.hp === 0;
+    let bobY = 0;
+    paintEnemyHealth(c, world, camera, G.size, scare);
     if (c.model) {
-      const model = c.model, arm = model.bagArm;
-      if (model.bagPoseApplied) arm.quaternion.copy(model.bagRest);
-      placeModel(c, t);
-      model.bagPoseApplied = !!arm && gesture > 0;
-      if (model.bagPoseApplied) {
-        (model.bagRest ||= new THREE.Quaternion()).copy(arm.quaternion);
-        arm.rotateX(-1.25 * gesture);
-      }
+      const m = c.model;
+      if (down && c.fallAge >= 1 && m.settledSize === G.size &&
+          m.holder.position.x === c.pos.x && m.holder.position.z === c.pos.z &&
+          m.holder.rotation.y === c.facing) continue;
+      restorePose(m);
+      m.settledSize = null;
+      placeModel(c, down ? 0 : t);
+      if (down && c.fallAge >= 1) m.settledSize = G.size;
     } else {
+      bobY = Math.sin(t * (c.active ? 9 : 2) + c.k + c.j * 1.7) * (c.active ? 0.07 : 0.04);
       c.mesh.scale.set(G.size * c.aspect, G.size, 1);
       c.mesh.position.set(c.pos.x, G.size / 2 + 0.1 + bobY, c.pos.z);
-      c.mesh.rotation.y = Math.atan2(camera.position.x - c.pos.x, camera.position.z - c.pos.z);
-      c.mesh.rotation.z = -0.07 * gesture;
+      c.mesh.rotation.set(0, Math.atan2(camera.position.x - c.pos.x, camera.position.z - c.pos.z), 0);
     }
+    if (down) fall(c, G.size);
     const show = c.active && !scare && (R[c.k].guests[c.j] || {}).icon !== false; c.icon.visible = show;   // 🔊 while the guest is shouting; gone at the catch
     if (show) {
       const lv = Math.min(1, voiceGain(Math.hypot(camera.position.x - c.pos.x, camera.position.z - c.pos.z)) / VVOL), map = ICONS[lv > 0.55 ? 2 : lv > 0.22 ? 1 : 0];
@@ -1416,6 +1413,7 @@ function placeChasers(t, scare = 0, bagPose = bagThrows.livePose) {
 function updateChasers(dt) {
   if (!G.playing || G.busy) return;
   for (const c of chasers) {
+    if (!c.hp) { c.fallAge = Math.min(1, c.fallAge + dt); continue; }
     if (!c.active) continue;
     if (c.wait > 0) { c.wait -= dt; continue; }
     let tx = pos.x, tz = pos.z; c.nav = false;
@@ -1548,6 +1546,17 @@ function updatePunch(dt) {
   if (previous < impact && punchTime >= impact) {
     hitIndex = punchTarget();
     hitLight = hitIndex < 0 ? 0 : 1;
+    if (hitIndex >= 0) {
+      const c = chasers[hitIndex];
+      c.hp = Math.max(0, c.hp - 25);
+      c.wait = Math.max(c.wait, 0.55);
+      if (!c.hp) {
+        c.facing = Math.atan2(pos.x - c.pos.x, pos.z - c.pos.z);
+        c.fallAge = 0;
+        deactivate(c);
+      }
+      ev('enemy', [c.idx, c.hp, c.facing, c.fallAge]);
+    }
   }
   const u = Math.max(0, Math.min(1, (punchTime - windup) / 0.105, (impact + 0.205 - punchTime) / 0.16));
   punchPose = punchSide * u * u * (3 - 2 * u);
@@ -1691,7 +1700,7 @@ async function startRecording() {
   ui.count.classList.add('hidden');
   REC = { on: true, t0: performance.now(), lastT: -1, frames: [], events: [], startRoom: playerRoom, settings: snapshotSettings() };
   ev('health', G.health);
-  bagThrows.remember(chasers, (type, value, age) => REC.events.push([r3(age), type, value]));
+  for (const c of chasers) if (c.hp !== 100) ev('enemy', [c.idx, c.hp, c.facing, c.fallAge]);
   for (const c of chasers) if (c.sounding) ev('von', c.idx);
   for (let k = 1; k <= N; k++) { const cs = cityAudio[k]; if (cs && cs.src) ev('cs', [k, r3(cityOffset(cs))]); }   // city sounds already playing
   ui.rec.textContent = '■ أوقف'; ui.recTag.classList.remove('hidden'); G.playing = true;
@@ -2363,7 +2372,21 @@ function wavB64(buf) {
   return btoa(bin);
 }
 let grabCanvas = null;
-let healthEvents = [];
+let healthEvents = [], enemyEvents = [];
+function replayEnemies(t) {
+  for (const c of chasers) {
+    const events = enemyEvents[c.idx];
+    c.hp = 100; c.fallAge = 0;
+    if (!events) continue;
+    for (let i = events.length - 1; i >= 0; i--) {
+      const [time, , [, hp, facing, age]] = events[i];
+      if (time > t) continue;
+      c.hp = hp; c.facing = facing;
+      if (!hp) { c.active = false; c.fallAge = age + t - time; }
+      break;
+    }
+  }
+}
 function healthAt(t) {
   for (let i = healthEvents.length - 1; i >= 0; i--) {
     if (healthEvents[i][0] <= t) return healthEvents[i][2];
@@ -2400,6 +2423,10 @@ function drawOverlays(g, t, s) {   // the same layers the page shows, in the sam
 if (RENDER) window.__render = {
   async load(take, base = '') {
     if (take.v !== 2) throw new Error('this take was recorded by an older version of the game');
+    enemyEvents = [];
+    for (const event of take.events) {
+      if (event[1] === 'enemy') (enemyEvents[event[2][0]] ||= []).push(event);
+    }
     healthEvents = take.events.filter(([, type]) => type === 'health');
     paintHealth(healthAt(0));
     RT = take; mediaBase = base; decodeCtx = new OfflineAudioContext(2, 44100, 44100);
@@ -2416,7 +2443,7 @@ if (RENDER) window.__render = {
     for (let k = 1; k <= N; k++) if (R[k].citySnd) await loadCitySound(k);
     try { await document.fonts.ready; redrawNames(); } catch (e) {}
     ui.title.textContent = '';   // no title on the video
-    await streetReady; await propsReady; await playerArms.ready; await bagThrows.loadReplay(take.events);
+    await streetReady; await propsReady; await playerArms.ready;
     return { dur: take.dur, guests: chasers.length };
   },
   async frame(t) {
@@ -2431,9 +2458,10 @@ if (RENDER) window.__render = {
     camera.position.set(pos.x, pos.y + bob, pos.z); camera.rotation.set(pitch, yaw, 0);
     s.health = healthAt(t);
     paintHealth(s.health);
-    s.flash = flashOpacity(bagThrows.replayHitAge(t));
+    replayEnemies(t);
+    s.flash = 0;
     showPunchHit(s.hit, s.light);
-    placeChasers(t, s.scare, bagThrows.replayAt(t)); applyFX(s.fade, s.scare, s.scareT, s.flash);
+    placeChasers(t, s.scare); applyFX(s.fade, s.scare, s.scareT, s.flash);
     if (s.scare && !ui.scareImg.complete) await ui.scareImg.decode().catch(() => {});
     ui.title.style.opacity = titleOpacity(t);
     renderer.render(scene, camera);
@@ -2518,16 +2546,9 @@ if (!RENDER) renderer.setAnimationLoop(() => {
   updatePunch(dt);
   showPunchHit(hitIndex, hitLight);
   updateChasers(dt); updateVoices(); updateCitySounds();
-  const throwing = G.playing && !G.busy, room = rooms[playerRoom];
-  if (throwing) {
-    bagThrows.prepare(elapsed, chasers, room, pos, ev);
-    bagThrows.checkHits(room, pos, chaser => damageFromBag(chaser, t), ev);
-  }
   placeChasers(t, FX.scare);
-  if (throwing && !G.busy) bagThrows.release(room, pos, G.size, ev);
-  bagThrows.paintLive();
   FX.fade += (FX.fadeTarget - FX.fade) * Math.min(1, dt * 9);
-  applyFX(FX.fade, FX.scare, FX.scare ? (performance.now() - FX.scareStart) / 1000 : 0, flashOpacity(t - lastBagHit));
+  applyFX(FX.fade, FX.scare, FX.scare ? (performance.now() - FX.scareStart) / 1000 : 0, 0);
   if (REC && REC.on) { const rt = recNow(); if (rt - REC.lastT >= 1 / 30 - 0.002) { REC.frames.push(snapFrame(r3(rt))); REC.lastT = rt; } ui.recTag.textContent = '● ' + fmtDur(rt); if (rt > MAX_REC) stopRecording(); }
   ui.joyRest.classList.toggle('hidden', !(G.playing && !G.busy && !joy));
   const nd = G.playing && !G.busy && !G.autoDoors ? nearestDoor() : null;
