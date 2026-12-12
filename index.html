@@ -91,6 +91,12 @@ body:not(.render) #hud.hidden + #healthBar{display:none}
 @media (max-width:480px){#hud{flex-wrap:wrap}}
 @media (max-width:380px){#hud button{padding:0 7px;font-size:14px}#roomTag{font-size:16px;padding:12px 9px}}
 #recTag{flex:0 0 auto;font:700 16px/1 Tajawal,sans-serif;padding:12px 12px;border-radius:12px;background:var(--red);color:#fff;font-variant-numeric:tabular-nums}
+#punchPad{position:fixed;z-index:5;right:max(16px,env(safe-area-inset-right));bottom:calc(41px + env(safe-area-inset-bottom));display:flex;direction:ltr;gap:10px}
+body.joyRight #punchPad{right:auto;left:max(16px,env(safe-area-inset-left))}
+#punchPad button{width:clamp(50px,15vw,64px);aspect-ratio:1;border-radius:50%;border:2px solid #ffffff99;background:#17141c99;color:white;display:grid;place-content:center;gap:2px;font:700 13px Tajawal,sans-serif;touch-action:none;cursor:pointer}
+#punchPad span{font-size:23px;line-height:1}
+#punchPad button:active{background:#995612cc;transform:scale(.92)}
+body.video #punchPad{visibility:hidden}
 #act{position:fixed;z-index:5;right:max(18px,env(safe-area-inset-right));bottom:calc(112px + env(safe-area-inset-bottom));width:86px;height:86px;border-radius:50%;border:0;background:var(--lamp);color:#1f1404;font:700 19px Tajawal,sans-serif;box-shadow:0 8px 26px rgba(255,182,72,.35);cursor:pointer}
 #joyRest{position:fixed;z-index:3;left:max(26px,env(safe-area-inset-left));bottom:calc(34px + env(safe-area-inset-bottom));width:120px;height:120px;border-radius:50%;border:2px dashed rgba(255,255,255,.35);background:rgba(255,255,255,.05);pointer-events:none;display:grid;place-items:center;color:rgba(255,255,255,.6);font-size:14px;text-align:center;line-height:1.3}
 @media (pointer:fine){#joyRest{display:none!important}}
@@ -132,6 +138,10 @@ body.video #hud,body.video #toast,body.video #act,body.video #joyRest{visibility
   <svg id="mapDrawing" role="img" aria-label="مخطط الغرف والأبواب وموقعك واتجاهك"></svg>
   <p id="mapLegend">السهم يبيّن اتجاهك، والعلامات الذهبية تبيّن الأبواب.</p>
 </dialog>
+<div id="punchPad" class="ui hidden">
+  <button data-side="-1" aria-label="لكمة يسار"><span>🤜</span>يسار</button>
+  <button data-side="1" aria-label="لكمة يمين"><span>🤛</span>يمين</button>
+</div>
 <button id="act" class="ui hidden">افتح</button>
 <div id="toast" class="ui" role="status"></div>
 <div id="build" class="hidden" role="alertdialog" aria-live="polite" aria-label="المصنع يبني الجدران"><div class="bx">
@@ -1481,10 +1491,82 @@ function autoDoors() {   // a door opens as you walk up to it, and closes once y
 // ---------- input ----------
 const ctl = { joyRight: false };
 const keys = {};
+const punchPad = $('#punchPad');
+let punchSide = 0, punchTime = 0, punchPose = 0, hitIndex = -1, hitLight = 0;
+function punch(side) {
+  if (!G.playing || G.busy || mapPause || punchSide) return;
+  punchSide = side;
+  punchTime = 0;
+}
+for (const button of punchPad.children) {
+  button.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    punch(Number(button.dataset.side));
+  });
+  button.addEventListener('click', e => { if (!e.detail) punch(Number(button.dataset.side)); });
+}
+function punchTarget() {
+  let nearest = 1.95, index = -1;
+  for (const c of chasers) {
+    if (!c.active || c.room !== playerRoom) continue;
+    const dx = c.pos.x - pos.x, dz = c.pos.z - pos.z;
+    const distance = Math.hypot(dx, dz);
+    if (!distance || distance > nearest || -Math.sin(yaw) * dx - Math.cos(yaw) * dz < distance * 0.84) continue;
+    const prop = rooms[playerRoom].prop;
+    if (prop) {
+      const x = prop.wx - pos.x, z = prop.wz - pos.z;
+      const t = Math.max(0, Math.min(1, (x * dx + z * dz) / (distance * distance)));
+      if (Math.hypot(x - dx * t, z - dz * t) < prop.r) continue;
+    }
+    nearest = distance;
+    index = c.idx;
+  }
+  return index;
+}
+function updatePunch(dt) {
+  const enabled = G.playing && !G.busy;
+  punchPad.classList.toggle('hidden', !enabled);
+  if (!enabled) {
+    punchSide = punchPose = hitLight = 0;
+    hitIndex = -1;
+    return;
+  }
+  hitLight = Math.max(0, hitLight - dt / 0.18);
+  if (!punchSide) return;
+  const previous = punchTime;
+  punchTime += dt;
+  if (previous < 0.12 && punchTime >= 0.12) {
+    hitIndex = punchTarget();
+    hitLight = hitIndex < 0 ? 0 : 1;
+  }
+  const u = Math.max(0, Math.min(1, punchTime / 0.12, (0.36 - punchTime) / 0.20));
+  punchPose = punchSide * u * u * (3 - 2 * u);
+  if (punchTime >= 0.36) punchSide = 0;
+}
+// Restore the original material colors before each new flash, including replay seeks.
+const punchRed = new THREE.Color(0xff3020);
+let tinted = [];
+function showPunchHit(index, strength) {
+  for (const [color, original] of tinted) color.copy(original);
+  tinted.length = 0;
+  const c = chasers[index];
+  if (!c || !strength) return;
+  (c.model?.holder || c.mesh).traverse(node => {
+    if (!node.isMesh) return;
+    for (const m of [].concat(node.material)) {
+      for (const color of [m.color, m.emissive]) {
+        if (!color) continue;
+        tinted.push([color, color.clone()]);
+        color.lerp(punchRed, 0.58 * strength);
+      }
+    }
+  });
+}
 addEventListener('keydown', e => {
   if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
   if (mapPause) return;
   if (e.code === 'KeyM' && !e.repeat) { openMap(); return; }
+  if (!e.repeat && (e.code === 'KeyJ' || e.code === 'KeyK')) punch(e.code === 'KeyJ' ? -1 : 1);
   keys[e.code] = true;
   if ((e.code === 'KeyE' || e.code === 'Enter') && G.playing && actDoor && !G.autoDoors && !e.repeat) toggleDoor(actDoor);
   if (G.playing && /^(Arrow|Space)/.test(e.code)) e.preventDefault();
@@ -1582,6 +1664,7 @@ function snapFrame(t) {   // [t, x, z, yaw, pitch, bob, room, fade, scare, scare
   for (const c of chasers) f.push(c.pos.x, c.pos.z, c.active ? 1 : 0);
   f.push(playerArms.swing, playerArms.bob);
   for (const door of sideDoors) f.push(door.t);
+  f.push(punchPose, hitIndex, hitLight);
   return f.map(r3);
 }
 function snapshotSettings() {
@@ -2250,6 +2333,12 @@ function stateAt(t) {
     const index = armIndex + 2 + i;
     return index < A.length && index < B.length ? L(index) : 0;
   });
+  const pi = armIndex + 2 + sideDoors.length;
+  if (A.length >= pi + 3 && B.length >= pi + 3) {
+    s.punch = L(pi);
+    s.hit = A[pi + 1];
+    s.light = A[pi + 2];
+  }
   return s;
 }
 async function fetchBlob(path) { const r = await fetch(path); if (!r.ok) throw new Error('missing ' + path); return r.blob(); }
@@ -2332,11 +2421,12 @@ if (RENDER) window.__render = {
     s.health = healthAt(t);
     paintHealth(s.health);
     s.flash = flashOpacity(bagThrows.replayHitAge(t));
+    showPunchHit(s.hit, s.light);
     placeChasers(t, s.scare, bagThrows.replayAt(t)); applyFX(s.fade, s.scare, s.scareT, s.flash);
     if (s.scare && !ui.scareImg.complete) await ui.scareImg.decode().catch(() => {});
     ui.title.style.opacity = titleOpacity(t);
     renderer.render(scene, camera);
-    if (s.armSwing !== undefined) playerArms.draw(renderer, camera.aspect, s.armSwing, s.armBob);
+    if (s.armSwing !== undefined) playerArms.draw(renderer, camera.aspect, s.armSwing, s.armBob, s.punch);
     return s;
   },
   async grab(i0, n, fps, q = 0.9) {   // n finished video frames as JPEG (base64): the scene plus the title, jumpscare and fade drawn on top
@@ -2414,6 +2504,8 @@ if (!RENDER) renderer.setAnimationLoop(() => {
   updateDoors(dt);
   const pr = roomAt(pos.x, pos.z, playerRoom); if (pr !== playerRoom) { playerRoom = pr; if (started) onEnterRoom(pr); }
   camera.position.set(pos.x, pos.y + bob, pos.z); camera.rotation.set(pitch, yaw, 0);
+  updatePunch(dt);
+  showPunchHit(hitIndex, hitLight);
   updateChasers(dt); updateVoices(); updateCitySounds();
   const throwing = G.playing && !G.busy, room = rooms[playerRoom];
   if (throwing) {
@@ -2433,7 +2525,7 @@ if (!RENDER) renderer.setAnimationLoop(() => {
   for (const b of bulbs) b.intensity = b.base * (0.95 + Math.random() * 0.08);
   const bs = rooms[playerRoom].bulbs; if (bs.length && Math.random() < 0.004) { const b = bs[Math.floor(Math.random() * bs.length)]; b.visible = false; setTimeout(() => { b.visible = true; }, 90); }
   renderer.render(scene, camera);
-  if (G.playing) playerArms.draw(renderer, camera.aspect);
+  if (G.playing) playerArms.draw(renderer, camera.aspect, undefined, undefined, punchPose);
 });
 
 window.__game = { G, pos, rooms, doors, chasers, R, names, cityAudio, toLocal, toWorld, roomAt, respawn, toggleDoor, startRecording, stopRecording, getTake: id => idb.get('take:' + id), cfg, sendTake, GH, setCount,
