@@ -110,7 +110,7 @@ body.joyRight #act{right:auto;left:max(18px,env(safe-area-inset-left))}
 #rendering .bar{height:8px;border-radius:5px;background:rgba(255,255,255,.12);overflow:hidden;margin-top:8px}
 #rendering .bar i{display:block;height:100%;width:0;background:var(--lamp);transition:width .8s}
 #build{position:fixed;inset:0;z-index:30;display:grid;place-items:center;padding:24px;background:rgba(8,7,11,.96);text-align:center}
-#build .bx{width:min(92vw,440px)}
+#build .bx{width:min(92vw,440px);max-height:calc(100vh - 48px);max-height:calc(100dvh - 48px);overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y}
 #build h4{font:26px/1.2 Lalezar,Tajawal,sans-serif;margin:14px 0 6px}
 #build .spin{width:64px;height:64px;margin:0 auto;border-radius:50%;border:6px solid rgba(255,255,255,.14);border-top-color:var(--lamp);animation:spin 1s linear infinite}
 #build.done .spin,#build.bad .spin{animation:none;border-color:var(--lamp)}
@@ -254,7 +254,7 @@ label.chk input{width:22px;height:22px;accent-color:var(--lamp)}
     <div class="row"><button id="serviceCheck" class="btn pri">فحص الآن</button><button id="serviceLatest" class="btn">آخر نتيجة</button></div>
     <p class="note" id="serviceNote" role="status">اختر فحص الآن لتحديث النتائج.</p>
     <div id="serviceRows"></div>
-    <p class="note">الفحص يتحقق من الوصول وحالة الخدمات دون توليد مجسّمات أو تشغيل Kaggle. وجود رصيد لا يضمن كفايته.</p>
+    <p class="note">نجرّب TRELLIS أولاً للشخصيات والأغراض، ثم الخدمات التي تستخدم الرصيد. الفحص لا يولّد مجسّمات ولا يشغّل Kaggle.</p>
     <div class="row"><button id="jobLink" class="btn">إعدادات الاتصال</button><button id="jobTakes" class="btn" hidden>متابعة اللقطات وإعادة الإرسال</button></div>
   </details>
   <div class="sec" id="allSkies">
@@ -2724,7 +2724,7 @@ $('#takesList').addEventListener('click', async e => {
 // ---------- the wall factory: GitHub turns a city's pictures into 3D walls; meanwhile the game stands still and shows how far it got ----------
 const BSTEPS_ALL = {
   walls: [['', 'في الطابور… GitHub يجهّز العامل', 30], ['Get the pictures', 'يأخذ الصور…', 15], ['Tools', 'يحضّر أدوات الذكاء…', 100], ['Depth', 'يعرف القريب والبعيد في كل صورة…', 45], ['Save', 'يحفظ الجدران…', 20]],
-  guest: [['', 'في الطابور… GitHub يجهّز العامل', 30], ['Get the pictures', 'يأخذ الصورة…', 15], ['Tools', 'يحضّر الأدوات…', 40], ['Shape', 'المصنع يصنع الشخصية من الصورة…', 240], ['Save', 'يخفف الضيف ويحفظه…', 20]] };
+  guest: [['', 'في الطابور… GitHub يجهّز العامل', 30], ['Get the pictures', 'يأخذ الصورة…', 15], ['Tools', 'يحضّر الأدوات…', 40], ['Shape', 'المصنع يجرّب خدمات التحويل بالترتيب…', 240], ['Save', 'يخفف الضيف ويحفظه…', 20]] };
 BSTEPS_ALL.object = BSTEPS_ALL.guest.map((step,i) => i === 3 ? ['Shape','يحوّل الصورة إلى مجسّم…',200] :
   i === 4 ? ['Save','يحفظ الغرض الخفيف…',20] : step);
 let BSTEPS = BSTEPS_ALL.walls;
@@ -2854,6 +2854,14 @@ async function pollBuild() {
   }
   if (j===B.job && j.phase==='wait' && !bui.cancel.disabled) B.timer = setTimeout(pollBuild, 6000);
 }
+function providerReport(item) {
+  const names={'trellis-community/TRELLIS':'TRELLIS Community','microsoft/TRELLIS.2':'Microsoft TRELLIS.2',
+    'JeffreyXiang/TRELLIS':'TRELLIS Jeffrey',tripo:'Tripo','3daistudio':'3D AI Studio'};
+  const status={ok:'نجح',auth:'رفض المفتاح',quota:'حدّ الاستخدام',missing:'لا يوجد مفتاح',invalid:'ملف غير صالح',
+    timeout:'انتهت المهلة',failed:'فشل',unavailable:'غير متاح',accepted:'قُبل الطلب وتعذّر استلام النتيجة'};
+  if(!Array.isArray(item?.attempts)) return '';
+  return item.attempts.filter(x=>Object.prototype.hasOwnProperty.call(names,x.provider)).map(x=>names[x.provider]+' · '+(status[x.status]||'غير معروف')).join(' ← ');
+}
 async function finishBuild(conclusion, done) {
   const j = B.job; clearTimeout(B.timer);
   bui.cancel.classList.add('hidden');
@@ -2863,6 +2871,15 @@ async function finishBuild(conclusion, done) {
     if(done.id!==j.id) throw Error('نتيجة المصنع تخصّ طلباً آخر.');
     jobsManager.verify(j,done.items);
     const good = done.items.filter(i => i.ok);
+    if(j.kind==='guest' || j.kind==='object'){
+      const item=done.items[0];
+      j.providerReport=providerReport(item);
+      const last=item.attempts?.slice(-1)[0];
+      j.checkCredit=['tripo','3daistudio'].includes(last?.provider) && ['timeout','failed','accepted','invalid','unavailable'].includes(last.status);
+      if(!item.ok && j.providerReport) return buildFailed(j.checkCredit ?
+        'توقّف التحويل لتفادي خصم إضافي. تحقّق من طلبك عند المزوّد قبل إعادة المحاولة.' :
+        'لم يصل مجسّم صالح. احتفظنا بالمشهد الحالي.');
+    }
     if (j.kind === 'object') {
       const it = done.items?.[0];
       if (!it?.ok || it.key !== 'obj-' + j.object.h) return buildFailed(it?.quota ? 'انتهت الحصة المتاحة. جرّب لاحقًا.' : 'تعذّر تحويل الغرض. جرّب صورة واضحة بخلفية بسيطة.');
@@ -2910,6 +2927,7 @@ function buildFailed(msg) { buildEnd('bad', 'لم يكتمل البناء: ' + m
 function buildEnd(kind, msg) {
   clearTimeout(B.timer); clearInterval(B.tick); cfg.build = null; saveCfg(); recoveryNote();
   if (!B.job) return; B.job.phase = kind;
+  if(B.job.providerReport) msg+=' · '+B.job.providerReport;
   monitor.build(B.job,kind,msg);
   bui.box.classList.add(kind); bui.step.textContent = msg; bui.hint.hidden = true;
   if (kind === 'done') bui.bar.style.width = '100%';
@@ -2922,6 +2940,7 @@ function hideBuild() {
 bui.close.addEventListener('click', hideBuild);
 bui.retry.addEventListener('click', () => {
   const job = B.job;
+  if(job.checkCredit && !confirm('ربما احتُسب الطلب السابق. هل تريد إعادة المحاولة؟')) return;
   startBuild(hideBuild(), job.j ?? null, job.object || null);
 });
 bui.enter.addEventListener('click', () => {

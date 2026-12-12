@@ -1,15 +1,14 @@
 """The guest factory: a guest's picture becomes a 3D model that walks.
 
 For every job in factory/jobs/ with "kind": "guest" that has no result yet:
-1. the picture becomes a 3D model: first at Tripo (TRIPO_KEY, its free API credits), then at 3D AI Studio (AI3D_KEY: Tripo, then TRELLIS.2, on its free sign-up
-   credits), then on free TRELLIS spaces on Hugging Face (HF_TOKEN); each one is tried when the one before fails;
+1. free TRELLIS spaces first, then configured credit providers under a shared deadline;
 2. the model gets fewer triangles (factory/lighten.mjs geo);
 3. it gets bones and moves (factory/rig.py, Blender's Python module) - if that fails it stays a statue;
 4. its pictures get lighter (factory/lighten.mjs tex) and it is saved as guests3d/<key>.glb.
 A job with "reuse": true skips step 1 when guests3d/<key>.glb already exists.
 The result goes to factory/done/<id>.json.
 """
-import glob, json, os, re, shutil, subprocess, traceback
+import glob, json, os, re, shutil, subprocess, traceback, sys, struct, tempfile, time, urllib.error
 
 SPACES = ['trellis-community/TRELLIS', 'microsoft/TRELLIS.2', 'JeffreyXiang/TRELLIS']
 BLENDER_PY = os.environ.get('BLENDER_PY', 'python3.11')
@@ -84,6 +83,8 @@ def tripo(picture):
         if e.code != 400:
             raise
         task = call('/generation/image-to-model', {'input': token})['data']['task_id']   # without the detail limit
+    global accepted
+    accepted = True
     for _ in range(400):   # up to 20 minutes, slower than once a second as Tripo asks
         time.sleep(3)
         d = call(f'/tasks/{task}')['data']
@@ -125,6 +126,8 @@ def ai3d(picture):
                 if e.code != 400:
                     raise
                 task = call(path, {**{k: v for k, v in body.items() if k != 'image'}, 'image_url': data})['task_id']   # the other spelling
+            global accepted
+            accepted = True
             for _ in range(240):   # up to 20 minutes
                 time.sleep(5)
                 st = call(f'/v1/generation-request/{task}/status/')
@@ -139,16 +142,124 @@ def ai3d(picture):
                     raise RuntimeError(str(st.get('failure_reason'))[:150])
             raise RuntimeError('took too long')
         except Exception as e:
-            traceback.print_exc()
-            errors.append(f'{path}: {str(e)[:150]}')
+            if accepted or not isinstance(e, urllib.error.HTTPError) or e.code not in (400, 404, 422):
+                raise
+            errors.append('unsupported request')
     raise RuntimeError(' | '.join(errors))
 
 
 def node(*args):
-    subprocess.run(['node', 'factory/lighten.mjs', *args], check=True)
+    subprocess.run(['node', 'factory/lighten.mjs', *args], check=True, timeout=120)
+
+
+accepted = False
+
+
+# Isolate blocking Gradio calls (including their background threads). Only
+# sanitized outcomes go into the public job record, never SDK error messages.
+PAID = {'tripo': 'TRIPO_KEY', '3daistudio': 'AI3D_KEY'}
+REASONS = ('auth', 'quota', 'timeout', 'invalid', 'unavailable', 'failed', 'accepted')
+
+
+def validate_model(path):
+    with open(path, 'rb') as f:
+        magic, version, size, length, chunk = struct.unpack('<4sIIII', f.read(20))
+        if (magic != b'glTF' or version != 2 or size != os.path.getsize(path)
+                or chunk != 0x4E4F534A or not 0 < length < size - 20):
+            raise ValueError('bad GLB')
+        doc = json.loads(f.read(length))
+    if not any('POSITION' in p.get('attributes', {}) for mesh in doc.get('meshes', [])
+               for p in mesh.get('primitives', [])):
+        raise ValueError('no geometry')
+    if any(not entry['uri'].startswith('data:') for kind in ('buffers', 'images')
+           for entry in doc.get(kind, []) if 'uri' in entry):
+        raise ValueError('external resource')
+
+
+def classify(exc):
+    code = getattr(exc, 'code', None)
+    if code in (401, 403):
+        return 'auth'
+    if code in (402, 429) or QUOTA.search(str(exc)):
+        return 'quota'
+    if isinstance(exc, TimeoutError):
+        return 'timeout'
+    if code or isinstance(exc, ConnectionError):
+        return 'unavailable'
+    return 'failed'
+
+
+def worker(provider, src, dest):
+    try:
+        path = tripo(src) if provider == 'tripo' else ai3d(src) if provider == '3daistudio' else trellis(provider, src)
+    except Exception as exc:
+        return 10 + REASONS.index('accepted' if accepted else classify(exc))
+    try:
+        shutil.copyfile(path, dest)
+        validate_model(dest)
+    except Exception:
+        return 10 + REASONS.index('invalid')
+    return 0
+
+
+def attempt(provider, src, dest, seconds):
+    env = os.environ.copy()
+    keep = PAID.get(provider, 'HF_TOKEN')
+    for key in (*PAID.values(), 'HF_TOKEN'):
+        if key != keep:
+            env.pop(key, None)
+    try:
+        result = subprocess.run([sys.executable, os.path.abspath(__file__), '--provider', provider, src, dest],
+                                env=env, timeout=seconds, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except subprocess.TimeoutExpired:
+        return 'timeout'
+    code = result.returncode
+    if code == 0:
+        return 'ok'
+    return REASONS[code - 10] if 10 <= code < 10 + len(REASONS) else 'failed'
+
+
+def generate(src, item, static, deadline):
+    history = item['attempts'] = []
+    with tempfile.TemporaryDirectory(dir='.') as folder:
+        raw = os.path.join(folder, 'raw.glb')
+        for provider in [*SPACES, *PAID]:
+            event = {'provider': provider}
+            history.append(event)
+            if provider in PAID and not os.getenv(PAID[provider]):
+                event['status'] = 'missing'
+                continue
+            remaining = int(deadline - time.monotonic())
+            if remaining < 30:
+                event['status'] = 'timeout'
+                break
+            print('trying', provider, flush=True)
+            reason = attempt(provider, src, raw, min(remaining, 240 if provider in PAID else 150))
+            if reason == 'ok':
+                dest = 'object.glb' if static else 'statue.glb'
+                args = ('12000', 'all', '1024') if static else (MAX_TRIS, 'geo')
+                try:
+                    node(raw, dest, *args)
+                    validate_model(dest)
+                except (ValueError, struct.error, subprocess.CalledProcessError):
+                    reason = 'invalid'
+                else:
+                    item['space'] = provider
+                    event['status'] = 'ok'
+                    return True
+            event['status'] = reason
+            print(provider, reason, flush=True)
+            # Do not submit a second potentially billable request if the first
+            # one might already have been accepted.
+            if provider in PAID and reason not in ('auth', 'quota'):
+                break
+    item['quota'] = any(e['status'] == 'quota' for e in history)
+    item['error'] = 'no usable model'
+    return False
 
 
 def main():
+    deadline = time.monotonic() + 960
     os.makedirs('guests3d', exist_ok=True)
     os.makedirs('factory/done', exist_ok=True)
     for p in sorted(glob.glob('factory/jobs/*.json')):
@@ -177,28 +288,13 @@ def main():
                     shutil.copy(final, 'statue.glb')
                     print('reusing', final, flush=True)
                 else:
-                    errors = []
-                    for space in ['tripo', '3daistudio'] + SPACES:
-                        try:
-                            print('trying', space, flush=True)
-                            shutil.copy(tripo(src) if space == 'tripo' else ai3d(src) if space == '3daistudio' else trellis(space, src), 'raw.glb')
-                            item['space'] = space
-                            break
-                        except Exception as e:
-                            traceback.print_exc()
-                            errors.append(f'{space}: {str(e)[:160]}')
-                    if 'space' not in item:
-                        item['error'] = ' | '.join(errors)[:600]
-                        item['quota'] = any(QUOTA.search(x) for x in errors)
+                    if not generate(src, item, static, deadline):
                         raise StopIteration
                     if static:
-                        # Save only after successful optimization. No skeleton or animation pass.
-                        node('raw.glb', 'object.glb', '12000', 'all', '1024')
                         os.replace('object.glb', final)
                         item.update(ok=True, rigged=False)
                         res['items'].append(item)
                         continue
-                    node('raw.glb', 'statue.glb', MAX_TRIS, 'geo')
                 try:   # bones and moves; a statue is still better than nothing
                     subprocess.run([BLENDER_PY, 'factory/rig.py', 'statue.glb', 'rigged.glb'], check=True, timeout=900)
                     node('rigged.glb', final, MAX_TRIS, 'tex', TEX)
@@ -221,4 +317,6 @@ def main():
 
 
 if __name__ == '__main__':
+    if len(sys.argv) == 5 and sys.argv[1] == '--provider':
+        sys.exit(worker(*sys.argv[2:]))
     main()
