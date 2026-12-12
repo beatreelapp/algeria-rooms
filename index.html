@@ -246,8 +246,13 @@ label.chk input{width:22px;height:22px;accent-color:var(--lamp)}
   <h3>المدن والضيوف والتصوير</h3>
   <details id="jobMonitor">
     <summary>مراقبة الخوادم <span id="jobState" role="status"></span></summary>
-    <div class="note">تعرض اللوحة آخر نتائج المهام والاتصال. لا تفحص كل مزوّد على حدة.</div>
+    <div class="note">آخر نتائج مهام اللعبة والاتصال</div>
     <div id="jobRows"></div>
+    <h4>فحص الخدمات</h4>
+    <div class="row"><button id="serviceCheck" class="btn pri">فحص الآن</button><button id="serviceLatest" class="btn">آخر نتيجة</button></div>
+    <p class="note" id="serviceNote" role="status">اختر فحص الآن لتحديث النتائج.</p>
+    <div id="serviceRows"></div>
+    <p class="note">الفحص يتحقق من الوصول وحالة الخدمات دون توليد مجسّمات أو تشغيل Kaggle. وجود رصيد لا يضمن كفايته.</p>
     <div class="row"><button id="jobLink" class="btn">إعدادات الاتصال</button><button id="jobTakes" class="btn" hidden>متابعة اللقطات وإعادة الإرسال</button></div>
   </details>
   <div class="sec" id="allSkies">
@@ -2318,17 +2323,95 @@ try {
 } catch (e) {}
 if (GH.repo && GH.token) { const st = document.getElementById('ghStatus'); st.className = 'note ok'; st.textContent = 'محفوظ في هذا الهاتف ✓ لا تحتاج إلى إدخاله مرة أخرى.'; }
 $('#ghRepo').value = GH.repo; $('#ghToken').value = GH.token;
-// Observe existing requests only. No health probes, background loops or credentials in the dashboard.
+// User-initiated diagnostics, independent of gameplay and the factory queue.
+const serviceNames={factoryCheck:'مصنع اللعبة',renderCheck:'إنتاج الفيديو على GitHub',tripo:'Tripo',studio3d:'3D AI Studio',hf:'Hugging Face',depth:'Depth Anything V2',community:'TRELLIS · Community',microsoft:'TRELLIS.2 · Microsoft',xiang:'TRELLIS · JeffreyXiang'};
+const checkCodes={
+  credit:['ok','قُبل المفتاح ويوجد رصيد.'],empty:['fail','الرصيد فارغ.'],auth:['ok','تم التحقق من الحساب.'],
+  listed:['ok','صفحة النموذج متاحة.'],running:['ok','الخدمة تعمل حسب Hugging Face.'],
+  sleep:['wait','الخدمة في وضع السكون.'],starting:['wait','الخدمة تبدأ التشغيل.'],
+  down:['fail','الخدمة متوقفة أو معطّلة.'],missing:['off','مفتاح الخدمة غير مضاف.'],
+  denied:['fail','رُفضت المصادقة (401). راجع مفتاح الخدمة.'],forbidden:['fail','الوصول مرفوض (403).'],
+  absent:['fail','لم يُعثر على الخدمة (404).'],limited:['fail','حدّ الطلبات مؤقتاً (429).'],
+  network:['fail','تعذّر الاتصال أو انتهت المهلة.'],unknown:['idle','تعذّر تحديد الحالة.']
+};
+async function checkServices(fresh) {
+  const button=$('#serviceCheck'), latest=$('#serviceLatest'), note=$('#serviceNote');
+  if (button.disabled || RENDER) return;
+  const repo=GH.repo || 'beatreelapp/algeria-rooms';
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) { note.textContent='تحقّق من اسم المستودع.'; return; }
+  const headers={Accept:'application/vnd.github+json'};
+  if (GH.repo && GH.token) headers.Authorization='Bearer '+GH.token;
+  if (fresh && !headers.Authorization) { note.textContent='اربط GitHub أولاً أو اعرض آخر نتيجة.'; return; }
+  const base='https://api.github.com/repos/'+repo+'/actions/';
+  const workflow='workflows/rooms-check.yml/';
+  async function request(path,post=false) {
+    const stop=new AbortController(), timer=setTimeout(()=>stop.abort(),12000);
+    try {
+      const r=await fetch(base+path,{headers,signal:stop.signal,cache:'no-store',
+        ...(post?{method:'POST',body:JSON.stringify({ref:'main'})}:{})});
+      if (!r.ok) throw Error(r.status===401?'رُفض رمز GitHub.':r.status===403?'راجع صلاحية Actions وحدّ الطلبات.': 'GitHub · '+r.status);
+      return r.status===204?{}:await r.json();
+    } finally { clearTimeout(timer); }
+  }
+  const keys=Object.keys(serviceNames).slice(2);
+  const mark=(state,msg)=>keys.forEach(k=>monitor.report(k,state,msg));
+  const readRun=async()=> (await request(workflow+'runs?branch=main&per_page=1')).workflow_runs[0];
+  button.disabled=latest.disabled=true;
+  note.textContent='جارٍ قراءة حالة الخدمات…';
+  let started=false;
+  try {
+    await Promise.all(['factory','render'].map(async name=>{
+      const w=await request('workflows/'+name+'.yml');
+      monitor.report(name+'Check',w.state==='active'?'ok':'fail',w.state==='active'?'مسار التشغيل مفعّل.':'مسار التشغيل معطّل.');
+    }));
+    let run=await readRun();
+    monitor.report('github','ok','نجحت قراءة حالة مسارات GitHub.');
+    if (fresh && (!run || run.status==='completed')) {
+      const last=run?.id;
+      await request(workflow+'dispatches',true);
+      started=true;
+      mark('wait','في انتظار الفحص الجديد…');
+      run=null;
+      for(let n=0;n<12;n++){
+        await new Promise(resolve=>setTimeout(resolve,4000));
+        const next=await readRun();
+        if(next && next.id!==last){run=next;break;}
+      }
+    }
+    if (!run) { mark('idle','لا توجد نتيجة بعد.'); note.textContent='اضغط «آخر نتيجة» لاحقاً.'; return; }
+    note.textContent='فحص '+new Date(run.created_at).toLocaleString('ar-DZ');
+    for(let n=0;n<12 && run.status!=='completed';n++){
+      started=true;
+      mark('wait','الفحص جارٍ على GitHub…');
+      await new Promise(resolve=>setTimeout(resolve,4500));
+      run=await request('runs/'+run.id);
+    }
+    if (run.status!=='completed') {mark('idle','لم يكتمل بعد. اضغط «آخر نتيجة» لاحقاً.');return;}
+    if(run.conclusion!=='success') {mark('idle','لم ينجح تشغيل الفحص.');return;}
+    const jobs=(await request('runs/'+run.id+'/jobs')).jobs;
+    const codes=jobs.find(j=>j.name.startsWith('rooms-v1-'))?.name.slice(9).split('-');
+    if(codes?.length!==keys.length){mark('idle','النتيجة غير متاحة.');return;}
+    keys.forEach((key,i)=>{
+      const code=codes[i];
+      const result=checkCodes[code] || (/^http\d{3}$/.test(code)?['fail','خطأ HTTP '+code.slice(4)]:checkCodes.unknown);
+      monitor.report(key,...result);
+    });
+  } catch(e) {
+    mark('idle',started?'انقطعت متابعة الفحص. اعرض آخر نتيجة.':'لم تصل نتيجة حديثة.');
+    note.textContent='تعذّر تحديث النتائج · '+(e.name==='AbortError'?'انتهت مهلة الاتصال':e.message);
+  } finally {button.disabled=latest.disabled=false;}
+}
+
 const monitor = (() => {
   const panel = $('#jobMonitor'), summary = $('#jobState');
   const states = new Map(), rows = {};
   const labels = {cancel:'أُلغيت',idle:'غير مفحوص', wait:'انتظار', ok:'نجحت', fail:'تعذّرت', off:'غير مربوط'};
-  for (const [id,title] of Object.entries({github:'GitHub',guest:'الشخصيات ثلاثية الأبعاد',object:'الأغراض ثلاثية الأبعاد',walls:'بروز الجدران',video:'إنتاج الفيديو'})) {
+  for (const [id,title] of Object.entries({github:'GitHub',guest:'الشخصيات ثلاثية الأبعاد',object:'الأغراض ثلاثية الأبعاد',walls:'بروز الجدران',video:'إنتاج الفيديو',...serviceNames})) {
     const row = document.createElement('div');
     row.className='jobLine';
     row.innerHTML='<b></b><span></span><small></small>';
     row.querySelector('b').textContent=title;
-    rows[id]=row; $('#jobRows').append(row);
+    rows[id]=row; $(serviceNames[id]?'#serviceRows':'#jobRows').append(row);
   }
   function report(id,state,detail) {
     if (RENDER || !rows[id]) return;
@@ -2343,7 +2426,7 @@ const monitor = (() => {
     summary.textContent=errors ? 'تنبيهات · '+errors : waiting ? 'قيد المتابعة · '+waiting : 'عرض التفاصيل';
     summary.dataset.state=errors?'fail':waiting?'wait':'idle';
     for (const button of [$('#bCust'),$('#cust')]) button.classList.toggle('jobAlert',errors>0);
-    if (state==='fail') panel.open=true;
+    if (state==='fail' && !panel.open) panel.open=true;
   }
   function build(job,kind,message) {
     const row=rows[job.kind];
@@ -2382,6 +2465,10 @@ const monitor = (() => {
   $('#jobTakes').onclick=()=>$('#takesList').scrollIntoView({block:'center'});
   $('#jobLink').onclick=()=>$('#ghSave').scrollIntoView({block:'center'});
   for (const id of ['guest','object','walls']) report(id,'idle','لا توجد مهمة في هذه الجلسة.');
+  for (const id of Object.keys(serviceNames)) report(id,'idle','بانتظار الفحص.');
+  $('#serviceCheck').onclick=()=>checkServices(true);
+  $('#serviceLatest').onclick=()=>checkServices(false);
+  panel.addEventListener('toggle',()=>{if(panel.open) checkServices(false);},{once:true});
   connection(); videos();
   return {report,videos,build,stage,unsent};
 })();
