@@ -102,17 +102,17 @@ export function createSkies(T, rooms, imageCanvas, getMedia, saveSky, save, defa
   function globalPanel(box) {
     const input=box.querySelector('input'), button=box.querySelector('button'), note=box.querySelector('[role=status]');
     async function apply(file) {
-      if (Object.values(choices).some(x=>x!=='blue') && !confirm('تطبيق السماء على جميع الغرف واستبدال اختياراتها الحالية؟')) return;
+      if (Object.values(choices).some(x=>x!=='blue') && !confirm('تطبيق السماء على كل الغرف عدا الوسطى واستبدال اختياراتها الحالية؟')) return;
       input.disabled=button.disabled=true;
       note.textContent='جارٍ تجهيز السماء…';
       try {
         // Decode and store once, then reuse the same texture and media reference.
-        if (!await choose(0,file?{}:'blue',file)) {
-          note.textContent=panels.get(0).textContent;
+        if (!await choose(1,file?{}:'blue',file)) {
+          note.textContent=panels.get(1).textContent;
           return;
         }
-        await Promise.all(rooms.slice(1).map(r=>choose(r.k,choices[0])));
-        note.textContent='كل الغرف';
+        await Promise.all(rooms.slice(2).map(r=>choose(r.k,choices[1])));
+        note.textContent='كل الغرف عدا الوسطى';
         await persist(note);
       } finally { input.disabled=button.disabled=false; }
     }
@@ -138,7 +138,7 @@ export function createSkies(T, rooms, imageCanvas, getMedia, saveSky, save, defa
   }
   async function restore(saved, defaults) {
     const pending=[];
-    for (const r of rooms) {
+    for (const r of rooms.slice(1)) { // Room 0 always keeps its Backrooms ceiling.
       const blue = defaults;
       const ref = saved?.[r.k] || (blue?'blue':'original');
       if (ref==='blue' || ref==='original') pending.push(choose(r.k,ref));

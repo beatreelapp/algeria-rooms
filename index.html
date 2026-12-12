@@ -234,9 +234,9 @@ label.chk input{width:22px;height:22px;accent-color:var(--lamp)}
 <div id="panel" class="sheet ui hidden" role="dialog" aria-label="الإعدادات">
   <h3>المدن والضيوف والتصوير</h3>
   <div class="sec" id="allSkies">
-    <h4>سماء اللعبة 360°</h4>
+    <h4>سماء اللعبة 360° (باستثناء الغرفة الوسطى)</h4>
     <div class="row"><label class="btn pri file">تغيير السماء لكل الغرف<input type="file" accept="image/*"></label><button class="btn">الزرقاء للكل</button></div>
-    <div class="note" role="status">يمكنك تخصيص سماء أي غرفة من إعداداتها.</div>
+    <div class="note" role="status">تحتفظ الغرفة الوسطى بسقفها وإضاءتها.</div>
   </div>
   <p class="note">لكل مدينة: صورة تغطي جدرانها الأربعة (أفقية بنسبة 3:2 مثل صور ChatGPT)، ومن ضيف إلى خمسة ضيوف. لكل ضيف صورة (PNG بلا خلفية) وصوت يُعاد كلما انتهى أثناء المطاردة.</p>
   <div class="row">
@@ -292,7 +292,7 @@ setTimeout(function () { if (!window.__ready) window.__fail('تعذّر تحمي
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
-import { createSkies } from './player/skies.js?v=all2';
+import { createSkies } from './player/skies.js?v=all3';
 import { createObjects } from './player/objects.js';
 import { createPlayerArms } from './player/arms.js?v=guard1';
 import { createRoomMap } from './player/room-map.js';
@@ -1945,10 +1945,10 @@ if (!RENDER) {
   for (const k of [0,11,12,13,14,15]) {
     const details = document.createElement('details');
     details.className='rm';
-    details.innerHTML='<summary><b></b><span>السماء · Objet 3D</span></summary><div class="objBox"></div>';
+    details.innerHTML=`<summary><b></b><span>${k ? 'السماء · ' : ''}Objet 3D</span></summary><div class="objBox"></div>`;
     details.querySelector('b').textContent=roomLabel(k);
     $('#extraObjectRooms').append(details);
-    skies.panel(k,details.querySelector('.objBox'));
+    if (k) skies.panel(k,details.querySelector('.objBox'));
     objects.panel(k,details.querySelector('.objBox'));
   }
 }
