@@ -109,7 +109,7 @@ export function createStartRoomLook(room, makeTex, doorWidth, doorHeight) {
   for (let depth = TILE * 2.5; depth < room.d; depth += TILE * 5) {
     for (const x of [-4 * TILE, 0, 4 * TILE]) lights.push({ position: [x, CEILING_HEIGHT - 0.008, -depth] });
   }
-  instances(features, new THREE.PlaneGeometry(1.18, 0.58), lamp, lights, Math.PI / 2);
+  room.ceilingLights = [instances(features, new THREE.PlaneGeometry(1.18, 0.58), lamp, lights, Math.PI / 2)];
 
   const baseboards = [];
   const gap = doorWidth / 2 + 0.07;

@@ -78,7 +78,7 @@ export async function build(T, room, map, depth, addRelief) {
   const group = new T.Group();
   group.position.set(-room.w/2+.025, room.h/2, -room.d/2);
   group.rotation.y = Math.PI/2;
-  const mat = new T.MeshLambertMaterial({map, emissive:0xffffff, emissiveMap:map, emissiveIntensity:.3});
+  const mat = new T.MeshLambertMaterial({map, alphaTest:.4, emissive:0xffffff, emissiveMap:map, emissiveIntensity:.3});
   const fresh = new T.Mesh(await surface(T), mat);
   const fill = new T.Mesh(new T.PlaneGeometry(18,6), mat);
   fill.position.z = -.012;

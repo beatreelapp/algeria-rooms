@@ -261,7 +261,7 @@ label.chk input{width:22px;height:22px;accent-color:var(--lamp)}
     <div class="row"><span>عصا المشي على:</span><button class="btn seg" id="joyL" aria-pressed="true">اليسار</button><button class="btn seg" id="joyR" aria-pressed="false">اليمين</button></div>
     <div class="row"><span>حجم الضيوف:</span><input id="gSize" type="range" min="1.2" max="3.6" step="0.1" value="2.2" aria-label="حجم الضيوف"><output id="oSize">2.2 م</output></div>
     <div class="row"><span>سرعة الضيوف:</span><input id="gSpeed" type="range" min="0.25" max="1.2" step="0.05" value="0.5" aria-label="سرعة الضيوف"><output id="oSpeed">50%</output></div>
-    <div class="row"><span>كثافة الغبار:</span><input id="gDust" type="range" min="0" max="1" step="0.05" value="0.5" aria-label="كثافة الغبار"><output id="oDust">50%</output></div>
+    <div class="row"><span>غبار السماء الأصلية:</span><input id="gDust" type="range" min="0" max="1" step="0.05" value="0.5" aria-label="كثافة الغبار"><output id="oDust">50%</output></div>
     <div class="row"><span>بروز الجدران الثلاثية الأبعاد:</span><input id="gRelief" type="range" min="0" max="1.5" step="0.05" value="0.6" aria-label="بروز الجدران"><output id="oRelief">0.60 م</output></div>
     <label class="chk"><input id="gAuto" type="checkbox" checked>أبواب تلقائية: تنفتح حين تقترب منها، وتنغلق بعد أن تبتعد</label>
     <label class="chk"><input id="gNames" type="checkbox">أظهر أسماء المدن فوق الأبواب (في اللعبة والفيديو)</label>
@@ -287,13 +287,14 @@ setTimeout(function () { if (!window.__ready) window.__fail('تعذّر تحمي
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
+import { createSkies } from './player/skies.js';
 import { createObjects } from './player/objects.js';
 import { createPlayerArms } from './player/arms.js?v=guard1';
 import { createRoomMap } from './player/room-map.js';
 import { react, danceWeight, finishShot, paintReplay, replayStart, finishEnd, tauntLength } from './player/comedy.js';
 import { paintEnemyHealth, restorePose, fall } from './player/knockout.js';
 import { drawHealthBar } from './player/health-bar.js';
-import { createStartRoomLook, START_ROOM_LOOK } from './player/start-room.js';
+import { createStartRoomLook, START_ROOM_LOOK } from './player/start-room.js?v=sky1';
 {
 const $ = s => document.querySelector(s);
 const params = new URLSearchParams(location.search);
@@ -741,6 +742,7 @@ function buildRoom(r) {
   }
   r.ceiling = add(rectGeo(-r.w / 2, -r.d, r.w / 2, 0), BACK ? glow(makeTex(256, 256, ceilingTiles, 1 / 1.2, 1 / 1.2), 0.12) : CITY_ROOM ? r.skyMat : ceilMat, 0, r.h, 0, g);
   r.ceiling.rotation.x = Math.PI / 2;
+  r.skyFaces = [r.ceiling];
   const backDoor = GRID ? (r.exits.back ? 0 : null) : r.k ? -r.ex : null;
   const frontDoor = GRID && r.exits.front ? 0 : null;
   r.walls = {}; r.wallInfo = {}; r.wallArgs = { back: [-r.w / 2, r.w / 2, backDoor, r.h] };
@@ -758,10 +760,12 @@ function buildRoom(r) {
     const sm = (c, rx, ry) => { const t = picTex(c); t.repeat.set(rx, ry); return new THREE.MeshBasicMaterial({ map: t, fog: false, toneMapped: false }); };
     r.frontSky = add(muralGeo(r, false), sm(SKYW.front, 1, 1), 0, r.h / 2, -r.d - 0.05, g);
     const bb = add(wallGeo(...r.wallArgs.back), sm(SKYW.back, 1, 1 / r.h), 0, 0, 0.05, g); bb.rotation.y = Math.PI;
+    r.skyFaces.push(r.frontSky,bb);
     for (const side of [-1, 1]) {
       const key = side < 0 ? 'left' : 'right';
       const geo = wallGeo(...r.wallArgs[key]);
       const m = add(geo, sm(SKYW.side, side < 0 ? 1 / r.d : -1 / r.d, 1 / r.h), side * (r.w / 2 + 0.05), 0, 0, g); m.rotation.y = -side * Math.PI / 2;
+      r.skyFaces.push(m);
       if (side === r.s) r.exitSky = m;
     }
   }
@@ -794,9 +798,10 @@ function buildRoom(r) {
   const BY = 3.36;   // the lamps hang at the same height in every room, however high the ceiling
   for (const lz of r.d > 8 ? [-r.d * 0.3, -r.d * 0.72] : [-r.d / 2]) {
     if (!CITY_ROOM) {   // nothing hangs from a sky: under it the light simply comes from above
-      add(new THREE.BoxGeometry(0.015, r.h - BY - 0.14, 0.015), darkWood, 0, (r.h + BY + 0.14) / 2, lz, g);
-      add(new THREE.ConeGeometry(0.3, 0.22, 18, 1, true), lam({ color: 0x24382c, side: THREE.DoubleSide }), 0, BY + 0.08, lz, g);
+      const hook = add(new THREE.BoxGeometry(0.015, r.h - BY - 0.14, 0.015), darkWood, 0, (r.h + BY + 0.14) / 2, lz, g);
+      const shade = add(new THREE.ConeGeometry(0.3, 0.22, 18, 1, true), lam({ color: 0x24382c, side: THREE.DoubleSide }), 0, BY + 0.08, lz, g);
       r.bulbs.push(add(new THREE.SphereGeometry(0.075, 12, 10), new THREE.MeshBasicMaterial({ color: 0xfff0c8 }), 0, BY, lz, g));
+      (r.ceilingLights ||= []).push(hook,shade,r.bulbs[r.bulbs.length-1]);
     }
     const L = toWorld(r, 0, lz + 0.8); r.lamps.push(new THREE.Vector3(L.x, BY - 0.16, L.z));
   }
@@ -929,7 +934,7 @@ function updateLights(pr) {   // the lamps of this room and the next one; the sm
   if (rooms[pr].exitSign?.visible) { doorLight.position.copy(rooms[pr].doorLamp); doorLight.visible = true; } else doorLight.visible = false;
   if (humGain) humGain.gain.setTargetAtTime(pr === 0 ? HUM : 0, actx.currentTime, 0.3);
   const city = pr >= 1 && pr <= N, fc = pr === 0 ? 0xb9a862 : pr === 11 ? 0xe0a070 : DUST;   // far away things fade into the dust, not into black
-  scene.fog.color.set(fc); scene.background.set(fc); scene.fog.density = city ? 0.06 * G.dust : 0.02;
+  scene.fog.color.set(fc); scene.background.set(fc); scene.fog.density = rooms[pr].panorama ? 0 : city ? 0.06 * G.dust : 0.02;
 }
 
 // ---------- per city settings: pictures, guests, sounds (media refs {h, ext, name}) ----------
@@ -1808,7 +1813,7 @@ function snapFrame(t) {   // [t, x, z, yaw, pitch, bob, room, fade, scare, scare
   return f.map(r3);
 }
 function snapshotSettings() {
-  return { wallTrial: !!applyTrial, objects: objects.snapshot(), layout: 'grid', startRoomLook: START_ROOM_LOOK, size: G.size, names: names.slice(), showNames: G.showNames, dust: G.dust, relief: G.relief,
+  return { skies: skies.snapshot(), wallTrial: !!applyTrial, objects: objects.snapshot(), layout: 'grid', startRoomLook: START_ROOM_LOOK, size: G.size, names: names.slice(), showNames: G.showNames, dust: G.dust, relief: G.relief,
     rooms: R.map((x, k) => k === 0 ? null : { wall: x.wall, front: x.front, left: x.left, right: x.right, back: x.back, more: x.more, wallOff: x.wallOff, count: x.count, citySnd: x.citySnd, cityVol: x.cityVol,
       guests: x.guests.slice(0, x.count).map((g, j) => ({ img: g.img, model: g.model === false ? false : g.model || null, turn: g.turn || 0, style: g.style || null, icon: g.icon !== false, snd: g.snd ? Object.assign({}, g.snd, { trim: ((chaserOf(k, j) || {}).trim || g.snd.trim || [0, 0]).map(r3) }) : null })) }) };
 }
@@ -1853,7 +1858,7 @@ const idb = (() => {
   return { put: (k, v) => tx('readwrite', st => st.put(v, k)).catch(() => {}), get: k => tx('readonly', st => st.get(k)).catch(() => null), del: k => tx('readwrite', st => st.delete(k)).catch(() => {}) };
 })();
 const cfg = { takes: [], titles: {} };
-const saveCfg = () => { if (RENDER) return; idb.put('cfg', { objects: objects.snapshot(), names: names.slice(), R, showNames: G.showNames, autoDoors: G.autoDoors, dust: G.dust, relief: G.relief, build: cfg.build || null, size: G.size, pace: G.speed, autoTrim: G.autoTrim, joyRight: ctl.joyRight, takes: cfg.takes, titles: cfg.titles }); };
+const saveCfg = () => { if (RENDER) return; idb.put('cfg', { skies: skies.snapshot(), objects: objects.snapshot(), names: names.slice(), R, showNames: G.showNames, autoDoors: G.autoDoors, dust: G.dust, relief: G.relief, build: cfg.build || null, size: G.size, pace: G.speed, autoTrim: G.autoTrim, joyRight: ctl.joyRight, takes: cfg.takes, titles: cfg.titles }); };
 const EXT = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif', 'audio/mpeg': 'mp3', 'audio/mp3': 'mp3', 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/ogg': 'ogg', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/aac': 'aac', 'audio/webm': 'webm' };
 const extOf = (blob, name = '') => EXT[blob.type] || (name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5) || 'bin';
 async function hashBlob(blob) { const d = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()); return [...new Uint8Array(d)].slice(0, 12).map(b => b.toString(16).padStart(2, '0')).join(''); }
@@ -1902,6 +1907,9 @@ P.list.innerHTML = Array.from({ length: N }, (_, i) => i + 1).map(n => `
     </div>
   </details>`).join('');
 const row = n => P.list.querySelector(`.rm[data-n="${n}"]`);
+const skies = createSkies(THREE,rooms,imageCanvas,getMedia,storeMedia,saveCfg,k=>{
+  if (k===playerRoom) updateLights(k);
+});
 const roomLabel = k => k >= 12 ? names[k] + ' ' + k : names[k];
 const objects = createObjects({
   rooms, renderer, scene, getMedia, loadKit: loadGltfKit, save: saveCfg, roomName: roomLabel,
@@ -1909,13 +1917,17 @@ const objects = createObjects({
   storeMedia, renderOnly: RENDER
 });
 if (!RENDER) {
-  for (let k=1; k<=N; k++) objects.panel(k, row(k).querySelector('.objBox'));
+  for (let k=1; k<=N; k++) {
+    skies.panel(k,row(k).querySelector('.rb h5:nth-of-type(2)'));
+    objects.panel(k, row(k).querySelector('.objBox'));
+  }
   for (const k of [0,11,12,13,14,15]) {
     const details = document.createElement('details');
     details.className='rm';
-    details.innerHTML='<summary><b></b><span>Objet 3D</span></summary><div class="objBox"></div>';
+    details.innerHTML='<summary><b></b><span>السماء · Objet 3D</span></summary><div class="objBox"></div>';
     details.querySelector('b').textContent=roomLabel(k);
     $('#extraObjectRooms').append(details);
+    skies.panel(k,details.querySelector('.objBox'));
     objects.panel(k,details.querySelector('.objBox'));
   }
 }
@@ -2212,6 +2224,7 @@ $('#ghSave').addEventListener('click', async () => {
 function takeRefs(S) {
   const refs = new Map(), addRef = ref => { if (ref && ref.h) refs.set(ref.h, ref); };
   for (const s of S.rooms) if (s) { [s.wall, s.front, s.left, s.right, s.back, s.citySnd, ...(s.more || [])].forEach(addRef); for (const g of s.guests || []) { addRef(g.img); addRef(g.snd); addRef(g.model || null); } }
+  Object.values(S.skies || {}).forEach(addRef);
   for (const list of S.objects || []) for (const item of list) addRef(item.model);
   return refs;
 }
@@ -2507,14 +2520,16 @@ const trialLink = !RENDER && params.get('relief') === '12';
 let applyTrial, modern = 1, power = 1.2;
 async function loadTrial() {
   const [lab, pic, depth] = await Promise.all([
-    import('./player/relief-lab.js'), picOf(null, DEFAULT_WALLS[2], 2048), getDepth('walls2-2')
+    import('./player/relief-lab.js?v=sky1'), picOf(null, DEFAULT_WALLS[2], 2048), getDepth('walls2-2')
   ]);
   if (!pic || !depth) throw Error('Oran textures unavailable');
-  const canvas = document.createElement('canvas');
-  canvas.width = pic.c.width; canvas.height = pic.c.height;
-  const ctx = canvas.getContext('2d');
-  ctx.drawImage(SKYW.side,0,0,canvas.width,canvas.height); ctx.drawImage(pic.c,0,0);
-  applyTrial = await lab.build(THREE, rooms[12], picTex(canvas), depth, addRelief);
+  const r = rooms[12];
+  applyTrial = await lab.build(THREE, r, picTex(pic.c), depth, addRelief);
+  const t = picTex(SKYW.side);
+  r.walls.left.material = new THREE.MeshBasicMaterial({map:t, fog:false, toneMapped:false});
+  r.walls.left.material.map.repeat.set(1/r.d,1/r.h);
+  r.skyFaces.push(r.walls.left);
+  skies.paint(r);
   applyTrial(modern, power);
 }
 function selectTrial(value) {
@@ -2558,6 +2573,7 @@ function readRoomCfg(x) {   // also reads settings saved by the older version (o
 }
 async function restore() {
   const c = await idb.get('cfg');
+  const restoringSkies = skies.restore(c?.skies,true);
   if (c) {
     const restoringObjects = objects.restore(c.objects);
     if (Array.isArray(c.names)) c.names.forEach((v, k) => { if (k >= 1 && k <= N && v) names[k] = v; });
@@ -2577,6 +2593,7 @@ async function restore() {
   rebuildChasers(); allRows();
   await loadAllChasers(); allRows(); renderTakes();
   for (let k = 1; k <= N; k++) if (R[k].citySnd) loadCitySound(k);
+  await restoringSkies;
   if (cfg.build) { B.job = cfg.build; showBuild(); if (B.job.phase === 'send') buildFailed('انقطع الإرسال قبل أن يصل إلى المصنع. أعد المحاولة.'); else pollBuild(); }
   if (R.some(x => x.wall || x.guests.some(g => g.img))) ui.hint.textContent = 'صورك محفوظة في المدن. يمكنك تغييرها من «المدن والضيوف والتصوير».';
 }
@@ -2708,6 +2725,7 @@ if (RENDER) window.__render = {
     ui.title.textContent = '';   // no title on the video
     await objects.restore(S.objects);
     if (GRID && S.wallTrial) await loadTrial();
+    if (S.skies) await skies.restore(S.skies,false);
     await streetReady; await propsReady; await playerArms.ready;
     return { dur: take.dur, guests: chasers.length };
   },
@@ -2832,7 +2850,7 @@ if (!RENDER) renderer.setAnimationLoop(() => {
   if (nd !== actDoor) { actDoor = nd; ui.act.classList.toggle('hidden', !nd); }
   if (nd) { const lb = nd.target ? 'أغلق' : 'افتح'; if (ui.act.textContent !== lb) ui.act.textContent = lb; }
   for (const b of bulbs) b.intensity = b.base * (0.95 + Math.random() * 0.08);
-  const bs = rooms[playerRoom].bulbs; if (bs.length && Math.random() < 0.004) { const b = bs[Math.floor(Math.random() * bs.length)]; b.visible = false; setTimeout(() => { b.visible = true; }, 90); }
+  const bs = rooms[playerRoom].bulbs; if (!rooms[playerRoom].panorama && bs.length && Math.random() < 0.004) { const b = bs[Math.floor(Math.random() * bs.length)]; b.visible = false; setTimeout(() => { b.visible = true; }, 90); }
   objects.focus(playerRoom);
   renderer.render(scene, camera);
   if (G.playing) playerArms.draw(renderer, camera.aspect, undefined, undefined,
