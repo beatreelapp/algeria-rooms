@@ -180,6 +180,16 @@ body.video #hud,body.video #toast,body.video #act,body.video #joyRest{visibility
 .thw{width:64px;height:36px;object-fit:cover;border-radius:6px;background:#2a2733}
 .thg{width:36px;height:44px;object-fit:contain;border-radius:6px;background:#2a2733}
 .rb{padding:0 0 12px}
+.wallChooser{background:#24212c;border-radius:14px;padding:12px;margin:10px 0}
+.wallTiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}
+.wallTiles button{position:relative;overflow:hidden;padding:0;min-height:84px;border-radius:10px;border:2px solid #554f60;color:white;background:#37333c;cursor:pointer}
+.wallTiles button[aria-pressed=true]{border-color:var(--lamp)}
+.wallTiles button[aria-pressed=true]:after{content:"✓";position:absolute;top:4px;right:4px;border-radius:50%;background:var(--lamp);color:#17131a;font:bold 17px/25px sans-serif;width:25px}
+.wallTiles img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.wallTiles img:not([src]){display:none}
+.wallTiles span{position:absolute;bottom:0;right:0;left:0;padding:14px 5px 4px;background:linear-gradient(transparent,#000d);font:700 16px Tajawal,sans-serif}
+.wallChooser button:disabled,.wallChooser .off{opacity:.5;pointer-events:none}
+.wallChooser .btn{font-size:15px;padding-inline:10px}
 .objBox{background:#24212c;border-radius:14px;padding:10px 12px;margin:12px auto;overflow-wrap:anywhere}
 .objBox h5{margin:0 0 6px;font-size:17px}
 .objBox .btn{padding-inline:10px;font-size:15px}
@@ -511,7 +521,7 @@ function fitMural(r) {
   const t = r.muralMat && r.muralMat.map, ms = r.muralSrc;
   if (t) { if (ms._sky) skylineFit(t, r.w, r.h, ms.width / ms.height, r.w, r.h, 0, false); else fitPic(t, r.w / r.h, ms.width / ms.height, r.wallOff); }
   for (const side of ['left', 'right', 'back']) {
-    const m = r.walls[side], src = r.src[side] || r.src.front; if (!src || m.material === r.plaster) continue;
+    const m = r.walls[side], src = r.src[side] || r.baseSrc; if (!src || m.material === r.plaster) continue;
     const wi = r.wallInfo[side];
     if (src._sky) skylineFit(m.material.map, wi.L, r.h, src.width / src.height, 1, 1, wi.x0, side !== 'back');
     else fitPic(m.material.map, wi.L / r.h, src.width / src.height, r.wallOff, wi.L, wi.x0, r.h);
@@ -527,7 +537,7 @@ function fitMural(r) {
 function paintRoom(r) {   // the far wall glows; the other walls carry the same picture but take the room's light
   setMural(r, r.src.front || muralPlaceholder(r));
   for (const side of ['left', 'right', 'back']) {
-    const m = r.walls[side], src = r.src[side] || r.src.front;
+    const m = r.walls[side], src = r.src[side] || r.baseSrc;
     if (m.material !== r.plaster) dropWallMat(m.material);
     if (!src) { m.material = r.plaster; setWallGeo(r, side, false); continue; }
     const t = picTex(src); m.material = lam({ map: t, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.3, alphaTest: src._sky ? 0.4 : 0 });
@@ -617,7 +627,7 @@ function applyRelief(r) {   // walls whose picture has a depth map bend; the doo
   const muralOn = !!(r.muralMat && ms && ms._depthC && r.muralMat.map); setMuralGeo(r, muralOn);
   if (muralOn) { addRelief(r.muralMat, ms._depthC, GRID && r.exits.front ? 0 : null, -r.w / 2, r.w / 2); r.hasRelief = true; }
   for (const side of ['left', 'right', 'back']) {
-    const m = r.walls[side], src = r.src[side] || r.src.front;
+    const m = r.walls[side], src = r.src[side] || r.baseSrc;
     if (!src || !src._depthC || m.material === r.plaster) continue;
     const flat = m.material, mat = flat.clone(); mat.userData = { flat };
     const [x0, x1, doorX] = r.wallArgs[side]; addRelief(mat, src._depthC, doorX, x0, x1);
@@ -943,8 +953,10 @@ async function loadWalls(k) {
   const r = rooms[k], x = R[k]; r.wallOff = x.wallOff;
   const front = await picOf(x.wall, DEFAULT_WALLS[k], 2048);
   r.src = { front: prepPic(front && front.c), left: null, right: null, back: null }; r.wallUrl = front ? front.url : '';
+  r.baseSrc = r.src.front;
+  r.wallUrls = {};
   r.keys = { front: x.wall ? x.wall.h : DEFAULT_WALLS[k] ? 'walls2-' + k : null };   // walls2-: the finer depth maps   // a picture's name at the wall factory
-  for (const side of ['left', 'right', 'back']) { const p = x[side] ? await picOf(x[side], null, 2048) : null; r.src[side] = prepPic(p && p.c); r.keys[side] = x[side] ? x[side].h : null; }
+  for (const side of ['left', 'right', 'back']) { const p = x[side] ? await picOf(x[side], null, 2048) : null; r.wallUrls[side] = p?.url; r.src[side] = prepPic(p && p.c); r.keys[side] = x[side] ? x[side].h : null; }
   for (const side of ['front', 'left', 'right', 'back']) { const sc = r.src[side]; if (sc) sc._depthC = fitDepth(await getDepth(r.keys[side]), sc); }
   const more = [];   // more street pictures: the walls without a picture of their own show them one after another instead of repeating one picture
   for (const ref of x.more || []) { const p = await picOf(ref, null, 2048); if (p) more.push({ c: p.c, key: ref.h }); }
@@ -952,6 +964,16 @@ async function loadWalls(k) {
     const parts = (front ? [{ c: front.c, key: r.keys.front }] : []).concat(more), cs = parts.map(q => q.c), raw = stripOf(cs), strip = prepPic(raw);
     strip._depthC = fitDepth(stripDepth(raw, cs, await Promise.all(parts.map(q => getDepth(q.key)))), strip);
     for (const side of ['left', 'right', 'back']) if (!r.src[side]) r.src[side] = strip;
+  }
+  // The front can be changed without replacing the base image on other walls.
+  if (x.front) {
+    const own = await picOf(x.front, null, 2048);
+    if (own) {
+      r.wallUrls.front = own.url;
+      r.keys.front = x.front.h;
+      r.src.front = prepPic(own.c);
+      r.src.front._depthC = fitDepth(await getDepth(x.front.h), r.src.front);
+    }
   }
   paintRoom(r);
 }
@@ -1776,7 +1798,7 @@ function snapFrame(t) {   // [t, x, z, yaw, pitch, bob, room, fade, scare, scare
 }
 function snapshotSettings() {
   return { objects: objects.snapshot(), layout: 'grid', startRoomLook: START_ROOM_LOOK, size: G.size, names: names.slice(), showNames: G.showNames, dust: G.dust, relief: G.relief,
-    rooms: R.map((x, k) => k === 0 ? null : { wall: x.wall, left: x.left, right: x.right, back: x.back, more: x.more, wallOff: x.wallOff, count: x.count, citySnd: x.citySnd, cityVol: x.cityVol,
+    rooms: R.map((x, k) => k === 0 ? null : { wall: x.wall, front: x.front, left: x.left, right: x.right, back: x.back, more: x.more, wallOff: x.wallOff, count: x.count, citySnd: x.citySnd, cityVol: x.cityVol,
       guests: x.guests.slice(0, x.count).map((g, j) => ({ img: g.img, model: g.model === false ? false : g.model || null, turn: g.turn || 0, style: g.style || null, icon: g.icon !== false, snd: g.snd ? Object.assign({}, g.snd, { trim: ((chaserOf(k, j) || {}).trim || g.snd.trim || [0, 0]).map(r3) }) : null })) }) };
 }
 async function startRecording() {
@@ -1834,23 +1856,30 @@ function detectTrim(buf) {
 
 // ---------- the settings sheet ----------
 const P = { panel: $('#panel'), list: $('#roomsList'), size: $('#gSize'), oSize: $('#oSize'), speed: $('#gSpeed'), oSpeed: $('#oSpeed'), trim: $('#gTrim') };
-const SIDE_AR = { left: 'يسار الغرفة', right: 'يمين الغرفة', back: 'خلفك (حائط الدخول)' };
+const SIDE_AR = {front:'الأمامي', back:'الخلفي', right:'الأيمن', left:'الأيسر'};
+const wallSides = Object.keys(SIDE_AR);
 P.list.innerHTML = Array.from({ length: N }, (_, i) => i + 1).map(n => `
   <details class="rm" data-n="${n}">
     <summary><img class="thw" alt=""><img class="thg" alt=""><b class="nm"></b><span>تعديل</span></summary>
     <div class="rb">
       <h5>اسم المدينة</h5>
       <div class="row"><input class="txt" data-k="name" maxlength="24" aria-label="اسم المدينة ${n}"></div>
-      <h5>صورة المدينة (تغطي الجدران الأربعة)</h5>
+      <h5>الصورة الأساسية للجدران الأربعة</h5>
       <div class="row"><label class="btn pri file">اختر الصورة<input type="file" accept="image/*" data-k="wall"></label><button class="btn" data-a="delwall">إزالة</button></div>
+      <button class="btn seg" data-a="wallsToggle" aria-expanded="false">توزيع الصور على الجدران ▾</button>
+      <div class="wallChooser" hidden>
+        <div class="note">حدّد جدارًا أو أكثر، ثم اختر صورة. كرّر لباقي الصور.</div>
+        <div class="wallTiles">${wallSides.map(side => `<button data-a="wallSide" data-side="${side}" aria-pressed="false"><img alt=""><span>${SIDE_AR[side]}</span></button>`).join('')}</div>
+        <div class="row"><button class="btn" data-a="wallAll">تحديد الكل</button>
+          <label class="btn pri file off">صورة للمحدّد<input type="file" accept="image/*" data-k="selectedWalls" disabled></label></div>
+        <button class="btn" data-a="wallReset" disabled>إرجاع المحدّد للصورة الأساسية</button>
+        <div class="note wallNote" role="status"></div>
+      </div>
       <h5>صور أخرى لشوارعها (حتى 5)</h5>
       <p class="note">تظهر متتالية على الجدران الطويلة، فلا تتكرر الصورة نفسها. اطلبها من ChatGPT بالبرومت نفسه وأضف في آخره: «شارع آخر من الحي نفسه».</p>
       <div class="row"><label class="btn file">أضف صورًا<input type="file" accept="image/*" multiple data-k="more"></label><button class="btn" data-a="delmore">احذفها كلها</button><span class="note mo"></span></div>
       <div class="row"><button class="btn" data-a="build">اجعل جدرانها ثلاثية الأبعاد</button><span class="note rl"></span></div>
       <div class="row"><span>الجزء الظاهر (أسفل ← أعلى):</span><input type="range" class="wo" min="0" max="1" step="0.05" value="0.5" aria-label="موضع الصورة"></div>
-      <details class="more"><summary>صور مختلفة للجدران الأخرى (اختياري)</summary>
-        ${['left', 'right', 'back'].map(side => `<div class="row"><span style="min-width:9em">${SIDE_AR[side]}</span><label class="btn file">اختر<input type="file" accept="image/*" data-k="${side}"></label><button class="btn" data-a="del-${side}">إزالة</button><span class="note" data-st="${side}"></span></div>`).join('')}
-      </details>
       <h5>صوت المدينة</h5>
       <div class="row"><label class="btn file">اختر صوت المدينة<input type="file" accept="audio/*,.mp3" data-k="city"></label><span class="note cs"></span></div>
       <div class="row"><span>ارتفاع صوتها:</span><input type="range" class="cv" min="0" max="1" step="0.05" value="0.6" aria-label="ارتفاع صوت المدينة ${n}"><output class="ocv">60%</output></div>
@@ -1904,7 +1933,12 @@ function rowUI(n) {
   const tw = el.querySelector('.thw'); if (rooms[n].wallUrl) tw.src = rooms[n].wallUrl; else tw.removeAttribute('src');
   const c0 = chaserOf(n, 0); el.querySelector('summary .thg').src = c0 ? c0.url : '';
   el.querySelector('.wo').value = x.wallOff;
-  for (const side of ['left', 'right', 'back']) el.querySelector(`[data-st="${side}"]`).textContent = x[side] ? (x[side].name || 'صورة خاصة') : 'نفس صورة المدينة';
+  for (const side of wallSides) {
+    const img = el.querySelector('[data-side="' + side + '"] img');
+    const url = rooms[n].wallUrls?.[side] || rooms[n].wallUrl;
+    if (url) img.src = url; else img.removeAttribute('src');
+    img.alt = x[side]?.name || '';
+  }
   el.querySelectorAll('[data-a="count"]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.v === x.count)));
   if (gl.children.length !== x.count) gl.innerHTML = Array.from({ length: x.count }, (_, j) => guestBlock(j)).join('');
   for (let j = 0; j < x.count; j++) {
@@ -1926,6 +1960,40 @@ async function setMoreFiles(n, files) {   // more street pictures for this city,
   try { for (const f of files.slice(0, room)) { const ref = await storeMedia(f, f.name); await picOf(ref, null, 2048, f); R[n].more.push(ref); } await loadWalls(n); saveCfg(); rowUI(n); }
   catch (e) { toast(`تعذّر فتح إحدى صور ${names[n]}.`, 3000); }
   if (files.length > room) toast(`أضفت ${room} فقط: الحد 5 صور.`, 3000);
+}
+function wallSelection(el) {
+  const box = el.querySelector('.wallChooser');
+  const sides = [...box.querySelectorAll('[data-side][aria-pressed="true"]')].map(b => b.dataset.side);
+  const disabled = !sides.length || box.hasAttribute('aria-busy');
+  box.querySelector('input').disabled = box.querySelector('[data-a=wallReset]').disabled = disabled;
+  box.querySelector('label').classList.toggle('off', disabled);
+  return sides;
+}
+async function assignWalls(n, file) {
+  const el = row(n), box = el.querySelector('.wallChooser'), note = box.querySelector('.wallNote');
+  const sides = wallSelection(el);
+  if (!sides.length || box.hasAttribute('aria-busy')) return;
+  box.setAttribute('aria-busy','true'); wallSelection(el);
+  note.textContent = 'جارٍ تطبيق الصورة…';
+  const x = R[n], prior = {...x};
+  try {
+    const ref = file ? await storeMedia(file, file.name) : null;
+    if (ref && !await picOf(ref, null, 2048, file)) throw Error('image');
+    if (ref && sides.length === 4) {
+      x.wall = ref;
+      for (const side of wallSides) x[side] = null;
+      // Preserve the saved street strip but override it on these three walls.
+      if (x.more.length) x.left = x.right = x.back = ref;
+    } else {
+      for (const side of sides) x[side] = ref;
+    }
+    await loadWalls(n); saveCfg(); rowUI(n);
+    for (const b of box.querySelectorAll('[data-side]')) b.setAttribute('aria-pressed','false');
+    note.textContent = '✓ تم الحفظ · ' + sides.map(side => SIDE_AR[side]).join('، ');
+  } catch {
+    Object.assign(x,prior);
+    note.textContent = 'تعذّر تطبيق الصورة. جرّب صورة أخرى.';
+  } finally { box.removeAttribute('aria-busy'); wallSelection(el); }
 }
 async function setWallFile(n, f, side = 'wall') {
   try { const ref = await storeMedia(f, f.name); await picOf(ref, null, 2048, f); R[n][side] = ref; await loadWalls(n); saveCfg(); rowUI(n); }
@@ -1972,7 +2040,7 @@ P.list.addEventListener('change', e => {
   const inp = e.target, [n, j] = where(inp);
   if (inp.type === 'file') {
     const fl = [...inp.files], f = fl[0]; inp.value = ''; if (!f) return; const k = inp.dataset.k;
-    if (k === 'more') setMoreFiles(n, fl); else if (k === 'model') setGuestModel(n, j, f); else if (k === 'img') setGuestFile(n, j, f); else if (k === 'snd') setSoundFile(n, j, f); else if (k === 'city') setCitySoundFile(n, f); else setWallFile(n, f, k);
+    if (k === 'selectedWalls') assignWalls(n, f); else if (k === 'more') setMoreFiles(n, fl); else if (k === 'model') setGuestModel(n, j, f); else if (k === 'img') setGuestFile(n, j, f); else if (k === 'snd') setSoundFile(n, j, f); else if (k === 'city') setCitySoundFile(n, f); else setWallFile(n, f, k);
   } else if (inp.dataset.k === 'style') { R[n].guests[j].style = inp.value; saveCfg();
   } else if (inp.dataset.k === 'icon') { R[n].guests[j].icon = inp.checked; saveCfg();
   } else if (inp.type === 'range') { saveCfg(); if (preview && (inp.classList.contains('ts') || inp.classList.contains('te'))) playPreview(chaserOf(n, j)); }
@@ -1994,6 +2062,23 @@ P.list.addEventListener('input', e => {
 });
 P.list.addEventListener('click', e => {
   const b = e.target.closest('[data-a]'); if (!b) return; const [n, j] = where(b), c = chaserOf(n, j), a = b.dataset.a;
+  if (a === 'wallsToggle') {
+    const box = row(n).querySelector('.wallChooser');
+    box.hidden = !box.hidden; b.setAttribute('aria-expanded', String(!box.hidden));
+    if (!box.hidden) box.scrollIntoView({block:'nearest'});
+    return;
+  }
+  if (a === 'wallSide' || a === 'wallAll') {
+    const el = row(n), box = el.querySelector('.wallChooser');
+    if (box.hasAttribute('aria-busy')) return;
+    const all = a === 'wallAll';
+    const on = all ? wallSelection(el).length !== 4 : b.getAttribute('aria-pressed') !== 'true';
+    for (const btn of all ? box.querySelectorAll('[data-side]') : [b]) btn.setAttribute('aria-pressed',String(on));
+    const selected = wallSelection(el);
+    box.querySelector('.wallNote').textContent = selected.map(side => SIDE_AR[side]).join('، ');
+    return;
+  }
+  if (a === 'wallReset') { assignWalls(n, null); return; }
   if (a === 'count') { setCount(n, +b.dataset.v); return; }
   if (a === 'play') playPreview(c);
   else if (a === 'stop') stopPreview();
@@ -2115,7 +2200,7 @@ $('#ghSave').addEventListener('click', async () => {
 });
 function takeRefs(S) {
   const refs = new Map(), addRef = ref => { if (ref && ref.h) refs.set(ref.h, ref); };
-  for (const s of S.rooms) if (s) { [s.wall, s.left, s.right, s.back, s.citySnd, ...(s.more || [])].forEach(addRef); for (const g of s.guests || []) { addRef(g.img); addRef(g.snd); addRef(g.model || null); } }
+  for (const s of S.rooms) if (s) { [s.wall, s.front, s.left, s.right, s.back, s.citySnd, ...(s.more || [])].forEach(addRef); for (const g of s.guests || []) { addRef(g.img); addRef(g.snd); addRef(g.model || null); } }
   for (const list of S.objects || []) for (const item of list) addRef(item.model);
   return refs;
 }
@@ -2164,7 +2249,7 @@ const mmss = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2
 function buildItems(k) {   // every picture of this city: your own ones, or the built-in one
   const x = R[k], items = [];
   if (x.wall) items.push({ key: x.wall.h, ref: x.wall }); else if (DEFAULT_WALLS[k]) items.push({ key: 'walls2-' + k, src: DEFAULT_WALLS[k] });
-  for (const q of [x.left, x.right, x.back, ...(x.more || [])]) if (q) items.push({ key: q.h, ref: q });
+  for (const q of [x.front, x.left, x.right, x.back, ...(x.more || [])]) if (q) items.push({ key: q.h, ref: q });
   return items.filter((it, i, a) => a.findIndex(o => o.key === it.key) === i);
 }
 function showBuild() {
@@ -2426,7 +2511,7 @@ addEventListener('resize', resize); resize();
 // ---------- restore what this device remembers ----------
 function readRoomCfg(x) {   // also reads settings saved by the older version (one guest: guest + snd)
   const t = newRoomCfg(); if (!x) return t;
-  for (const key of ['wall', 'left', 'right', 'back', 'citySnd']) if (x[key]) t[key] = x[key];
+  for (const key of ['wall', 'front', 'left', 'right', 'back', 'citySnd']) if (x[key]) t[key] = x[key];
   if (typeof x.cityVol === 'number') t.cityVol = x.cityVol;
   if (Array.isArray(x.more)) t.more = x.more.filter(q => q && q.h).slice(0, 5);
   if (typeof x.wallOff === 'number') t.wallOff = x.wallOff;
