@@ -1,6 +1,6 @@
 // Project the same world direction on every sky surface, independent of
 // camera translation, wall UVs and vertex displacement.
-export function createSkies(T, rooms, imageCanvas, getMedia, storeMedia, save, refresh) {
+export function createSkies(T, rooms, imageCanvas, getMedia, saveSky, save, defaultSky, refresh) {
   const sources = new Map(), panels = new Map(), choices = {}, versions = [];
   function material(texture) {
     return new T.ShaderMaterial({
@@ -33,7 +33,7 @@ export function createSkies(T, rooms, imageCanvas, getMedia, storeMedia, save, r
     });
   }
   async function load(ref, file) {
-    const src = ref === 'blue' ? 'skies/blue.webp' : file || await getMedia(ref);
+    const src = ref === 'blue' ? await defaultSky() : file || await getMedia(ref);
     if (!src) throw Error('missing sky');
     const {c,url} = await imageCanvas(src,2048);
     if (typeof src !== 'string') URL.revokeObjectURL(url);
@@ -71,11 +71,18 @@ export function createSkies(T, rooms, imageCanvas, getMedia, storeMedia, save, r
         }
         entry.uses++;
         entry.mat = await entry.ready;
-        if (file) ref = await storeMedia(file,file.name);
+        if (file) {
+          ref = await saveSky(file);
+          if (!sources.has(ref.h)) {
+            sources.delete(key);
+            entry.key = ref.h;
+            sources.set(ref.h,entry);
+          }
+        }
       }
     } catch (e) {
       release(entry);
-      if (note && versions[k]===version) note.textContent='تعذّر تحميل السماء. جرّب صورة أخرى.';
+      if (note && versions[k]===version) note.textContent=e.message==='storage' ? 'تعذّر حفظ الصورة. تحقّق من مساحة الهاتف.' : 'تعذّر تحميل السماء. جرّب صورة أخرى.';
       return false;
     }
     if (versions[k]!==version) { release(entry); return false; }
@@ -87,6 +94,31 @@ export function createSkies(T, rooms, imageCanvas, getMedia, storeMedia, save, r
     if (note) note.textContent = ref==='blue' ? 'سماء زرقاء' : ref==='original' ? 'المشهد الأصلي' : ref.name || 'سماء مخصّصة';
     return true;
   }
+  async function persist(note) {
+    const label = note.textContent;
+    note.textContent = 'جارٍ الحفظ…';
+    note.textContent = await save() ? '✓ محفوظة على الهاتف · ' + label : 'تعذّر حفظ الإعدادات على الهاتف.';
+  }
+  function globalPanel(box) {
+    const input=box.querySelector('input'), button=box.querySelector('button'), note=box.querySelector('[role=status]');
+    async function apply(file) {
+      if (Object.values(choices).some(x=>x!=='blue') && !confirm('تطبيق السماء على جميع الغرف واستبدال اختياراتها الحالية؟')) return;
+      input.disabled=button.disabled=true;
+      note.textContent='جارٍ تجهيز السماء…';
+      try {
+        // Decode and store once, then reuse the same texture and media reference.
+        if (!await choose(0,file?{}:'blue',file)) {
+          note.textContent=panels.get(0).textContent;
+          return;
+        }
+        await Promise.all(rooms.slice(1).map(r=>choose(r.k,choices[0])));
+        note.textContent='كل الغرف';
+        await persist(note);
+      } finally { input.disabled=button.disabled=false; }
+    }
+    input.onchange=()=>{ const f=input.files[0]; input.value=''; if(f) apply(f); };
+    button.onclick=()=>apply();
+  }
   function panel(k,parent) {
     const box=document.createElement('div');
     box.className='skyBox';
@@ -97,22 +129,22 @@ export function createSkies(T, rooms, imageCanvas, getMedia, storeMedia, save, r
     box.onchange=async e=>{
       e.stopPropagation();
       const f=e.target.files[0]; e.target.value='';
-      if (f && await choose(k,{},f)) save();
+      if (f && await choose(k,{},f)) await persist(panels.get(k));
     };
     box.querySelectorAll('button').forEach((b,i)=>b.onclick=async()=>{
-      if (await choose(k,i?'original':'blue')) save();
+      if (await choose(k,i?'original':'blue')) await persist(panels.get(k));
     });
     parent.before(box);
   }
   async function restore(saved, defaults) {
     const pending=[];
     for (const r of rooms) {
-      const blue = defaults && (r.skyMat || r.k===12);
+      const blue = defaults;
       const ref = saved?.[r.k] || (blue?'blue':'original');
       if (ref==='blue' || ref==='original') pending.push(choose(r.k,ref));
       else await choose(r.k,ref);
     }
     await Promise.all(pending);
   }
-  return {panel, restore, paint, snapshot:()=>({...choices})};
+  return {panel, globalPanel, restore, paint, snapshot:()=>({...choices})};
 }
