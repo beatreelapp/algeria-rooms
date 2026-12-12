@@ -61,10 +61,11 @@ export function fall(c, size) {
   const t = c.fallAge;
   const drop = smooth(t, 0.08, 0.72);
   const bounce = Math.sin(Math.PI * smooth(t, 0.72, 0.95));
-  const angle = -Math.PI / 2 * drop + 0.07 * bounce;
+  const lift = Math.sin(Math.PI * smooth(t, 0.04, 0.72));
+  const angle = -Math.PI / 2 * drop + 0.17 * bounce;
   if (!c.model) {
     c.mesh.rotation.set(angle, c.facing, 0, 'YXZ');
-    c.mesh.position.set(c.pos.x, 0.016, c.pos.z);
+    c.mesh.position.set(c.pos.x, 0.016 + size * 0.15 * lift, c.pos.z);
     c.mesh.translateY(size / 2);
     return;
   }
@@ -86,10 +87,12 @@ export function fall(c, size) {
   flex('spine_01', 0.38 * bend);
   flex('neck_01', -0.21 * Math.sin(Math.PI * drop));
   for (const side of ['l', 'r']) {
+    flex('upperarm_' + side, -1.05 * lift);
     flex('thigh_' + side, -0.78 * bend);
     flex('calf_' + side, 1.24 * bend);
   }
   m.pivot.rotation.x = angle;
+  m.pivot.rotation.z = 0.16 * lift;
   m.shadow.position.z = -m.h * 0.45 * drop;
   m.shadow.scale.y = 1 + 1.9 * drop;
   // A sparse sample keeps the back above the floor as the contact point changes.
@@ -102,5 +105,5 @@ export function fall(c, size) {
       minY = Math.min(minY, p.y);
     }
   }
-  if (Number.isFinite(minY)) m.pivot.position.y = (0.008 - minY) / m.holder.scale.y;
+  if (Number.isFinite(minY)) m.pivot.position.y = (0.008 + size * (0.15 * lift + 0.035 * bounce) - minY) / m.holder.scale.y;
 }

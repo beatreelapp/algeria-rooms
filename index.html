@@ -252,6 +252,7 @@ setTimeout(function () { if (!window.__ready) window.__fail('تعذّر تحمي
 import * as THREE from 'three';
 import { createPlayerArms } from './player/arms.js?v=guard1';
 import { createRoomMap } from './player/room-map.js';
+import { react, danceWeight, finishShot, paintReplay, replayStart, finishEnd, tauntLength } from './player/comedy.js';
 import { paintEnemyHealth, restorePose, fall } from './player/knockout.js';
 import { drawHealthBar } from './player/health-bar.js';
 import { createStartRoomLook, START_ROOM_LOOK } from './player/start-room.js';
@@ -1061,7 +1062,7 @@ function moveSet(M, st) {   // the moves for one style, found by their names (Qu
   const S = { walk, run, idle, door: find(/^idle_talking_loop$/i, /^idle_no/i) };
   if (st === 'zombie') Object.assign(S, { move: find(/zombie_walk/i) || walk, idle: find(/zombie_idle/i) || idle, door: find(/zombie_scratch/i, /zombie_idle/i) });
   if (st === 'crouch') Object.assign(S, { move: find(/crouch_fwd/i) || walk, idle: find(/crouch_idle/i) || idle, door: null });
-  if (st === 'dance') { const d = find(/dance/i); Object.assign(S, { move: d || walk, idle: d || idle, door: d }); }
+  if (st === 'dance') { const d = find(/dance/i); Object.assign(S, { move: d || walk, idle: d || idle, door: d, clip: d }); }
   return (M.sets[st] = S);
 }
 const solePoint = new THREE.Vector3();
@@ -1104,13 +1105,21 @@ function placeModel(c, t) {   // where it stands, where it looks, and how its le
   M.holder.position.set(c.pos.x, still ? Math.abs(Math.sin(t * (c.active ? 9 : 2) + c.k)) * (c.active ? 0.12 : 0.03) : 0, c.pos.z); M.holder.scale.setScalar(s);
   M.holder.rotation.set(0, M.face + turn, still ? Math.sin(t * (c.active ? 9 : 2) + c.j) * 0.06 * moving : 0);
   if (still) return;
-  const st = c.hp === 0 ? "walk" : guestStyle(c), S = moveSet(M, st), nom = (2.45 + c.k * 0.08) * (1 - c.j * 0.05) * G.speed, size = G.size / 1.8;
+  const taunt = danceWeight(c.taunt || 0);
+  const dance = taunt ? moveSet(M, 'dance').clip : null;
+  M.hasDance = !!dance;
+  const st = c.hp === 0 ? 'walk' : c.flee ? 'run' : guestStyle(c), S = moveSet(M, st), nom = (2.45 + c.k * 0.08) * (1 - c.j * 0.05) * G.speed, size = G.size / 1.8;
   const useRun = st === 'run' || (st === 'auto' && nom > 1.9 * size), mv = st === 'auto' || st === 'walk' || st === 'run' ? (useRun ? S.run : S.walk) : S.move;
-  const ref = st === 'zombie' || st === 'crouch' ? 0.9 : useRun ? 3.2 : 1.3, rate = st === 'dance' ? 1 : Math.min(2, Math.max(0.4, nom / (ref * size)));   // the legs keep pace with the feet, so they do not slide
+  const ref = st === 'zombie' || st === 'crouch' ? 0.9 : useRun ? 3.2 : 1.3, rate = c.flee ? 0.92 : st === 'dance' ? 1 : Math.min(2, Math.max(0.4, nom / (ref * size)));   // the legs keep pace with the feet, so they do not slide
   const rest = (c.active && S.door) || S.idle;   // waiting at the door it talks or shakes its head; at home it just stands
   for (const a of M.acts) a.setEffectiveWeight(0);
   if (mv) { mv.setEffectiveWeight(rest ? moving : 1); mv.time = rest || moving > 0 ? (t * rate) % mv.getClip().duration : 0; }
   if (rest && rest !== mv) { rest.setEffectiveWeight(1 - moving); rest.time = t % rest.getClip().duration; }
+  if (dance) {
+    for (const action of M.acts) action.setEffectiveWeight(action.getEffectiveWeight() * (1 - taunt));
+    dance.setEffectiveWeight(taunt);
+    dance.time = ((c.taunt - 0.28) * 1.28) % dance.getClip().duration;
+  }
   M.mixer.update(0);
   M.grounded.position.y = M.groundY;
   if (!mv || moving === 0 || !M.soleSamples.length || !['auto', 'walk', 'run'].includes(st)) return;
@@ -1175,6 +1184,11 @@ function noiseHit(ctx, out, t, freq, peak, dur, type = 'bandpass', sweep = 0) {
   s.connect(f).connect(g).connect(out); s.start(t); s.stop(t + dur + 0.05);
 }
 const SFX = {   // shared by the live game and the video renderer
+  dodge: (ctx, out, t) => noiseHit(ctx, out, t, 500, 0.42, 0.22, 'bandpass', 3100),
+  wallop: (ctx, out, t, slow) => {
+    noiseHit(ctx, out, t, slow ? 330 : 650, 0.72, slow ? 0.52 : 0.26, 'lowpass', 75);
+    noiseHit(ctx, out, t, 2100, 0.28, 0.09);
+  },
   step: (ctx, out, t) => noiseHit(ctx, out, t, rnd(500, 900), 0.28, 0.11),
   creak: (ctx, out, t, open) => { noiseHit(ctx, out, t, open ? 700 : 500, 0.12, 0.5, 'bandpass', open ? 1400 : 300); if (!open) noiseHit(ctx, out, t + 0.33, 150, 0.5, 0.22, 'lowpass'); },
   scream: (ctx, out, t) => { noiseHit(ctx, out, t, 1800, 0.7, 0.9, 'bandpass', 500); noiseHit(ctx, out, t, 300, 0.6, 0.6, 'lowpass'); },
@@ -1237,7 +1251,7 @@ function fadeStop(c) {
   setTimeout(() => { if (c.tok === tok && v.isPlaying) v.stop(); }, 900);
 }
 function activate(c, delay) { c.active = true; c.sounding = true; c.wait = delay; c.blocked = 0; playChaser(c); }
-function deactivate(c) { c.active = false; fadeStop(c); c.sounding = false; }
+function deactivate(c) { c.taunt = c.flee = 0; c.active = false; fadeStop(c); c.sounding = false; }
 
 // city sounds: you hear the city you are in; the next and the previous one through the door, muffled
 const CITY_GAIN = 0.8, cityAudio = {};
@@ -1333,11 +1347,12 @@ function spawnAt(k) { const r = rooms[k], P = toWorld(r, k ? r.ex : 0, GRID ? -r
   if (GRID && r.prop) P.x += r.prop.r + 0.9; pos.set(P.x, 1.6, P.z); yaw = r.yaw; pitch = 0; }
 function wakeRoom(k, delay) { for (const c of chasers) if (c.k === k && c.hp > 0 && !c.active) activate(c, delay + c.j * 0.6); }
 function respawn(k) {
+  finish = null;
   setHealth(100);
   for (const c of chasers) {
     deactivate(c);
     if (c.hp !== 100) ev('enemy', [c.idx, 100, 0, 0]);
-    c.hp = 100; c.fallAge = 0; c.pos.copy(c.home); c.room = c.k; c.nav = false;
+    c.dodged = false; c.hp = 100; c.fallAge = 0; c.pos.copy(c.home); c.room = c.k; c.nav = false;
   }
   for (const door of movingDoors) { door.target = 0; setDoorT(door, 0); }
   spawnAt(k); playerRoom = k; updateLights(k); setRoomTag(k); wakeRoom(k, 1.4);
@@ -1400,7 +1415,7 @@ function placeChasers(t, scare = 0) {
       c.mesh.position.set(c.pos.x, G.size / 2 + 0.1 + bobY, c.pos.z);
       c.mesh.rotation.set(0, Math.atan2(camera.position.x - c.pos.x, camera.position.z - c.pos.z), 0);
     }
-    if (down) fall(c, G.size);
+    if (down) fall(c, G.size); else react(c, G.size);
     const show = c.active && !scare && (R[c.k].guests[c.j] || {}).icon !== false; c.icon.visible = show;   // 🔊 while the guest is shouting; gone at the catch
     if (show) {
       const lv = Math.min(1, voiceGain(Math.hypot(camera.position.x - c.pos.x, camera.position.z - c.pos.z)) / VVOL), map = ICONS[lv > 0.55 ? 2 : lv > 0.22 ? 1 : 0];
@@ -1415,7 +1430,14 @@ function updateChasers(dt) {
   for (const c of chasers) {
     if (!c.hp) { c.fallAge = Math.min(1, c.fallAge + dt); continue; }
     if (!c.active) continue;
+    if (c.taunt) {
+      c.taunt += dt;
+      if (c.taunt >= tauntLength || c.room !== playerRoom) c.taunt = 0;
+      else continue;
+    }
     if (c.wait > 0) { c.wait -= dt; continue; }
+    if (c.room !== playerRoom) c.flee = 0;
+    if (c.flee) c.flee = Math.max(0, c.flee - dt);
     let tx = pos.x, tz = pos.z; c.nav = false;
     if (c.room !== playerRoom) {   // a guest never leaves its own city: it waits at the door you left by, shouts, then goes quiet
       const ahead = playerRoom > c.room;
@@ -1424,7 +1446,13 @@ function updateChasers(dt) {
       if (d) { tx = d.p.x + d.nrm.x * 0.8 * sgn; tz = d.p.z + d.nrm.z * 0.8 * sgn; } else { tx = c.pos.x; tz = c.pos.z; }
       c.blocked += dt; if (c.blocked > 2.2) deactivate(c);
     } else c.blocked = 0;
-    const dx = tx - c.pos.x, dz = tz - c.pos.z, dist = Math.hypot(dx, dz), sp = (2.45 + c.k * 0.08) * (1 - c.j * 0.05) * G.speed * dt;
+    if (c.flee) {
+      const dx = c.pos.x - pos.x, dz = c.pos.z - pos.z;
+      const scale = 3 / Math.max(0.01, Math.hypot(dx, dz));
+      tx = c.pos.x + (dx + 0.22 * dz) * scale;
+      tz = c.pos.z + (dz - 0.22 * dx) * scale;
+    }
+    const dx = tx - c.pos.x, dz = tz - c.pos.z, dist = Math.hypot(dx, dz), sp = c.flee ? 2.65 * dt : (2.45 + c.k * 0.08) * (1 - c.j * 0.05) * G.speed * dt;
     if (dist > 0.01) {
       let ux = dx / dist, uz = dz / dist; const ob = rooms[c.room].prop;
       if (ob) {   // the roundabout is in the way: go round it (guests split, some left, some right)
@@ -1450,7 +1478,7 @@ function updateChasers(dt) {
       if (d < 0.9 && d > 1e-4) { const p = (0.9 - d) / 2 / d; A.pos.x -= dx * p; A.pos.z -= dz * p; B.pos.x += dx * p; B.pos.z += dz * p; }
     }
   }
-  for (const c of chasers) if (c.active && c.wait <= 0 && c.room === playerRoom && Math.hypot(pos.x - c.pos.x, pos.z - c.pos.z) < 0.85) { caught(c); break; }
+  for (const c of chasers) if (c.active && !c.taunt && !c.flee && c.wait <= 0 && c.room === playerRoom && Math.hypot(pos.x - c.pos.x, pos.z - c.pos.z) < 0.85) { caught(c); break; }
 }
 function setDoorT(d, t) { d.t = t; d.pivot.rotation.y = DOOR_OPEN * t * t * (3 - 2 * t); for (const m of d.slits) m.visible = t < 0.05; }
 const movingDoors = [...doors.slice(1), ...sideDoors];
@@ -1489,15 +1517,49 @@ function autoDoors() {   // a door opens as you walk up to it, and closes once y
 // ---------- input ----------
 const ctl = { joyRight: false };
 const keys = {};
+let finish = null;
+const replayLayer = document.createElement('canvas');
+replayLayer.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:4;display:none';
+if (!RENDER) document.body.appendChild(replayLayer);
+function directShot(shot) {
+  if (!shot && camera.zoom !== 1) { camera.zoom = 1; camera.updateProjectionMatrix(); }
+  const action = shot && finishShot(camera, chasers[shot.idx], shot.age, G.size);
+  if (!RENDER) {
+    replayLayer.style.display = action ? 'block' : 'none';
+    if (action) {
+      if (replayLayer.width !== innerWidth || replayLayer.height !== innerHeight) {
+        replayLayer.width = innerWidth; replayLayer.height = innerHeight;
+      }
+      const g = replayLayer.getContext('2d');
+      g.clearRect(0, 0, innerWidth, innerHeight);
+      paintReplay(g, shot.age);
+    }
+  }
+  if (action) action.punch *= shot.side;
+  return action;
+}
+function advanceFinish(dt) {
+  if (!finish) return;
+  if (!G.playing || G.busy) { finish = null; return; }
+  const before = finish.age;
+  finish.age += dt;
+  if (before < replayStart + 0.32 && finish.age >= replayStart + 0.32) sfx('wallop', 1);
+  if (finish.age >= finishEnd) finish = null;
+}
 const punchPad = $('#punchPad');
 let guardPose = 0, guardHold = 0, windup = 0;
 let punchSide = 0, punchTime = 0, punchPose = 0, hitIndex = -1, hitLight = 0;
 function punch(side) {
-  if (!G.playing || G.busy || mapPause || punchSide) return;
+  if (!G.playing || G.busy || mapPause || punchSide || finish) return;
   windup = (1 - guardPose) * 0.13;
   guardHold = 2;
   punchSide = side;
   punchTime = 0;
+  const c = chasers[punchTarget()];
+  if (c && c.hp === 75 && !c.dodged) {
+    c.dodged = true; c.slip = side; c.taunt = 0.001;
+    sfx('dodge');
+  }
 }
 for (const button of punchPad.children) {
   button.addEventListener('pointerdown', e => {
@@ -1509,7 +1571,7 @@ for (const button of punchPad.children) {
 function punchTarget() {
   let nearest = 1.95, index = -1;
   for (const c of chasers) {
-    if (!c.active || c.room !== playerRoom) continue;
+    if (!c.active || c.room !== playerRoom || (c.taunt && c.taunt < 0.29)) continue;
     const dx = c.pos.x - pos.x, dz = c.pos.z - pos.z;
     const distance = Math.hypot(dx, dz);
     if (!distance || distance > nearest || -Math.sin(yaw) * dx - Math.cos(yaw) * dz < distance * 0.84) continue;
@@ -1526,7 +1588,7 @@ function punchTarget() {
 }
 function updatePunch(dt) {
   const enabled = G.playing && !G.busy;
-  punchPad.classList.toggle('hidden', !enabled);
+  punchPad.classList.toggle('hidden', !enabled || !!finish);
   if (!enabled) {
     guardPose = guardHold = 0;
     punchSide = punchPose = hitLight = 0;
@@ -1548,11 +1610,15 @@ function updatePunch(dt) {
     hitLight = hitIndex < 0 ? 0 : 1;
     if (hitIndex >= 0) {
       const c = chasers[hitIndex];
+      c.taunt = 0;
       c.hp = Math.max(0, c.hp - 25);
-      c.wait = Math.max(c.wait, 0.55);
+      sfx('wallop', 0);
+      if (c.hp === 25) { c.wait = 0; c.flee = 1.14; }
+      c.wait = Math.max(c.wait, c.flee ? 0.22 : 0.55);
       if (!c.hp) {
         c.facing = Math.atan2(pos.x - c.pos.x, pos.z - c.pos.z);
         c.fallAge = 0;
+        finish = { idx: c.idx, age: 0, side: punchSide };
         deactivate(c);
       }
       ev('enemy', [c.idx, c.hp, c.facing, c.fallAge]);
@@ -1684,6 +1750,9 @@ function snapFrame(t) {   // [t, x, z, yaw, pitch, bob, room, fade, scare, scare
   f.push(playerArms.swing, playerArms.bob);
   for (const door of sideDoors) f.push(door.t);
   f.push(punchPose, hitIndex, hitLight, guardPose);
+  // Append only: older takes end before the reaction tracks.
+  f.push(finish ? (finish.idx + 1) * finish.side : 0, finish?.age || 0);
+  for (const c of chasers) f.push(c.taunt ? c.taunt * c.slip : 0, c.flee || 0);
   return f.map(r3);
 }
 function snapshotSettings() {
@@ -2358,6 +2427,15 @@ function stateAt(t) {
     if (A.length > pi + 3 && B.length > pi + 3) s.guard = L(pi + 3);
     s.hit = A[pi + 1];
     s.light = A[pi + 2];
+    const shot = A[pi + 4];
+    if (shot) s.finish = { idx: Math.abs(shot) - 1, side: Math.sign(shot),
+      age: shot === B[pi + 4] ? L(pi + 5) : A[pi + 5] };
+    for (let i = 0; i < s.ch.length; i++) {
+      const k = pi + 6 + 2 * i;
+      if (k + 1 >= A.length) break;
+      s.ch[i].taunt = A[k] && B[k] ? L(k) : A[k];
+      s.ch[i].flee = A[k + 1];
+    }
   }
   return s;
 }
@@ -2402,6 +2480,7 @@ function drawOverlays(g, t, s) {   // the same layers the page shows, in the sam
     fitText(g, text, W * 0.88, fs, '400 {s}px Lalezar, Tajawal, sans-serif');
     g.shadowColor = 'rgba(0,0,0,.85)'; g.shadowBlur = 30 * S; g.shadowOffsetY = 4 * S; g.fillText(text, W / 2, H * 0.12 + fs * 0.55); g.restore();
   }
+  if (s.finish) paintReplay(g, s.finish.age);
   if (s.flash > 0) {
     const gr = g.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, Math.hypot(W / 2, H / 2));
     gr.addColorStop(0, `rgba(218,13,28,${0.06 * s.flash})`);
@@ -2460,6 +2539,11 @@ if (RENDER) window.__render = {
     paintHealth(s.health);
     replayEnemies(t);
     s.flash = 0;
+    chasers.forEach((c, i) => {
+      c.taunt = Math.abs(s.ch[i].taunt || 0); c.slip = Math.sign(s.ch[i].taunt || 0); c.flee = s.ch[i].flee || 0;
+    });
+    const action = directShot(s.finish);
+    if (action) { s.punch = action.punch; s.guard = action.guard; s.hit = s.finish.idx; s.light = action.light; }
     showPunchHit(s.hit, s.light);
     placeChasers(t, s.scare); applyFX(s.fade, s.scare, s.scareT, s.flash);
     if (s.scare && !ui.scareImg.complete) await ui.scareImg.decode().catch(() => {});
@@ -2537,15 +2621,19 @@ const clock = new THREE.Clock();
 if (!RENDER) renderer.setAnimationLoop(() => {
   if (B.job || mapPause) { clock.getDelta(); return; }
   const elapsed = clock.getDelta(), dt = Math.min(elapsed, 0.05), t = clock.elapsedTime - mapPausedSeconds;
-  if (G.playing && !G.busy) updatePlayer(dt);
+  advanceFinish(dt);
+  if (G.playing && !G.busy && !finish) updatePlayer(dt);
   else if (!started) { yaw = Math.sin(t * 0.2) * 0.22; pitch = 0.04; }
   if (G.playing && !G.busy && G.autoDoors) autoDoors();
   updateDoors(dt);
   const pr = roomAt(pos.x, pos.z, playerRoom); if (pr !== playerRoom) { playerRoom = pr; if (started) onEnterRoom(pr); }
   camera.position.set(pos.x, pos.y + bob, pos.z); camera.rotation.set(pitch, yaw, 0);
   updatePunch(dt);
-  showPunchHit(hitIndex, hitLight);
-  updateChasers(dt); updateVoices(); updateCitySounds();
+  if (!finish) updateChasers(dt);
+  const action = directShot(finish);
+  if (action) showPunchHit(finish.idx, action.light);
+  else showPunchHit(hitIndex, hitLight);
+  updateVoices(); updateCitySounds();
   placeChasers(t, FX.scare);
   FX.fade += (FX.fadeTarget - FX.fade) * Math.min(1, dt * 9);
   applyFX(FX.fade, FX.scare, FX.scare ? (performance.now() - FX.scareStart) / 1000 : 0, 0);
@@ -2557,7 +2645,8 @@ if (!RENDER) renderer.setAnimationLoop(() => {
   for (const b of bulbs) b.intensity = b.base * (0.95 + Math.random() * 0.08);
   const bs = rooms[playerRoom].bulbs; if (bs.length && Math.random() < 0.004) { const b = bs[Math.floor(Math.random() * bs.length)]; b.visible = false; setTimeout(() => { b.visible = true; }, 90); }
   renderer.render(scene, camera);
-  if (G.playing) playerArms.draw(renderer, camera.aspect, undefined, undefined, punchPose, guardPose);
+  if (G.playing) playerArms.draw(renderer, camera.aspect, undefined, undefined,
+    action ? action.punch : punchPose, action ? action.guard : guardPose);
 });
 
 window.__game = { G, pos, rooms, doors, chasers, R, names, cityAudio, toLocal, toWorld, roomAt, respawn, toggleDoor, startRecording, stopRecording, getTake: id => idb.get('take:' + id), cfg, sendTake, GH, setCount,
