@@ -157,6 +157,7 @@ def main():
         job = json.load(open(p, encoding='utf-8'))
         if job.get('kind') != 'guest':
             continue
+        static = job.get('staticObject') is True
         res = {'id': job.get('id'), 'ok': True, 'items': []}
         for it in job.get('items', []):
             key, src = str(it.get('key', '')), str(it.get('src', ''))
@@ -164,8 +165,15 @@ def main():
             try:
                 if not re.fullmatch(r'[\w.-]{1,80}', key) or '..' in src or src.startswith('/') or not os.path.isfile(src):
                     raise ValueError('picture not found: ' + src)
+                # Separate cache keys prevent an object from replacing a walking guest.
+                if static != key.startswith('obj-'):
+                    raise ValueError('wrong model namespace')
                 final = f'guests3d/{key}.glb'
                 if job.get('reuse') and os.path.isfile(final):
+                    if static:
+                        item.update(ok=True, rigged=False, reused=True)
+                        res['items'].append(item)
+                        continue
                     shutil.copy(final, 'statue.glb')
                     print('reusing', final, flush=True)
                 else:
@@ -183,6 +191,13 @@ def main():
                         item['error'] = ' | '.join(errors)[:600]
                         item['quota'] = any(QUOTA.search(x) for x in errors)
                         raise StopIteration
+                    if static:
+                        # Save only after successful optimization. No skeleton or animation pass.
+                        node('raw.glb', 'object.glb', '12000', 'all', '1024')
+                        os.replace('object.glb', final)
+                        item.update(ok=True, rigged=False)
+                        res['items'].append(item)
+                        continue
                     node('raw.glb', 'statue.glb', MAX_TRIS, 'geo')
                 try:   # bones and moves; a statue is still better than nothing
                     subprocess.run([BLENDER_PY, 'factory/rig.py', 'statue.glb', 'rigged.glb'], check=True, timeout=900)

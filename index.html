@@ -180,6 +180,23 @@ body.video #hud,body.video #toast,body.video #act,body.video #joyRest{visibility
 .thw{width:64px;height:36px;object-fit:cover;border-radius:6px;background:#2a2733}
 .thg{width:36px;height:44px;object-fit:contain;border-radius:6px;background:#2a2733}
 .rb{padding:0 0 12px}
+.objBox{background:#24212c;border-radius:14px;padding:10px 12px;margin:12px auto;overflow-wrap:anywhere}
+.objBox h5{margin:0 0 6px;font-size:17px}
+.objBox .btn{padding-inline:10px;font-size:15px}
+.objList span{flex:1}
+body.placingObject .ui,body.placingObject #toast{visibility:hidden}
+#objectEditor:not([hidden]){position:fixed;inset:0;z-index:25;display:flex;flex-direction:column;touch-action:none}
+.objHead,.objTools{background:#16141df5;padding:8px 14px;text-align:center}
+.objHead,.objTools>div{display:flex;align-items:center;justify-content:center;gap:8px}
+.objHead{justify-content:space-between}
+.objHead strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.objTouch{flex:1;touch-action:none;cursor:grab}
+.objTools>div{margin:5px auto}
+.objTools{padding-bottom:max(8px,env(safe-area-inset-bottom))}
+.objTools .btn{justify-content:center;min-width:52px;font-weight:700}
+.objTools>div:nth-child(2) .btn{font-size:23px}
+.objHint{font-size:14px;color:#ffe1a3}
+@media (orientation:landscape) and (max-height:520px){.objTools{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;padding:3px}.objTools .objHint{width:100%;margin:0}.objHead{padding-block:3px}}
 .rb h5{margin:12px 0 2px;font-size:15px;color:var(--lamp)}
 .gb{border-inline-start:3px solid rgba(255,182,72,.45);padding-inline-start:12px;margin:10px 0}
 .txt{min-height:44px;border-radius:12px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.06);color:var(--ink);font:16px Tajawal,sans-serif;padding:0 12px;flex:1 1 200px}
@@ -205,6 +222,7 @@ label.chk input{width:22px;height:22px;accent-color:var(--lamp)}
   </div>
   <p class="note">الملفات توزَّع بترتيب أسمائها على المدن من 1 إلى 10 (والضيوف والأصوات على الضيف الأول). سمِّها 1، 2، 3… ليكون الترتيب كما تريد.</p>
   <div id="roomsList"></div>
+  <div id="extraObjectRooms"></div>
   <div class="sec">
     <h4>التصوير والفيديوهات</h4>
     <p class="note">اللعبة لا تصوّر شاشة هاتفك: تحفظ حركتك فقط، والخادم على GitHub يعيد رسمها فيديو عموديًا 1080×1920. أقصى مدة للقطة 3 دقائق.</p>
@@ -250,6 +268,7 @@ setTimeout(function () { if (!window.__ready) window.__fail('تعذّر تحمي
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
+import { createObjects } from './player/objects.js';
 import { createPlayerArms } from './player/arms.js?v=guard1';
 import { createRoomMap } from './player/room-map.js';
 import { react, danceWeight, finishShot, paintReplay, replayStart, finishEnd, tauntLength } from './player/comedy.js';
@@ -1756,7 +1775,7 @@ function snapFrame(t) {   // [t, x, z, yaw, pitch, bob, room, fade, scare, scare
   return f.map(r3);
 }
 function snapshotSettings() {
-  return { layout: 'grid', startRoomLook: START_ROOM_LOOK, size: G.size, names: names.slice(), showNames: G.showNames, dust: G.dust, relief: G.relief,
+  return { objects: objects.snapshot(), layout: 'grid', startRoomLook: START_ROOM_LOOK, size: G.size, names: names.slice(), showNames: G.showNames, dust: G.dust, relief: G.relief,
     rooms: R.map((x, k) => k === 0 ? null : { wall: x.wall, left: x.left, right: x.right, back: x.back, more: x.more, wallOff: x.wallOff, count: x.count, citySnd: x.citySnd, cityVol: x.cityVol,
       guests: x.guests.slice(0, x.count).map((g, j) => ({ img: g.img, model: g.model === false ? false : g.model || null, turn: g.turn || 0, style: g.style || null, icon: g.icon !== false, snd: g.snd ? Object.assign({}, g.snd, { trim: ((chaserOf(k, j) || {}).trim || g.snd.trim || [0, 0]).map(r3) }) : null })) }) };
 }
@@ -1801,7 +1820,7 @@ const idb = (() => {
   return { put: (k, v) => tx('readwrite', st => st.put(v, k)).catch(() => {}), get: k => tx('readonly', st => st.get(k)).catch(() => null), del: k => tx('readwrite', st => st.delete(k)).catch(() => {}) };
 })();
 const cfg = { takes: [], titles: {} };
-const saveCfg = () => { if (RENDER) return; idb.put('cfg', { names: names.slice(), R, showNames: G.showNames, autoDoors: G.autoDoors, dust: G.dust, relief: G.relief, build: cfg.build || null, size: G.size, pace: G.speed, autoTrim: G.autoTrim, joyRight: ctl.joyRight, takes: cfg.takes, titles: cfg.titles }); };
+const saveCfg = () => { if (RENDER) return; idb.put('cfg', { objects: objects.snapshot(), names: names.slice(), R, showNames: G.showNames, autoDoors: G.autoDoors, dust: G.dust, relief: G.relief, build: cfg.build || null, size: G.size, pace: G.speed, autoTrim: G.autoTrim, joyRight: ctl.joyRight, takes: cfg.takes, titles: cfg.titles }); };
 const EXT = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif', 'audio/mpeg': 'mp3', 'audio/mp3': 'mp3', 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/ogg': 'ogg', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/aac': 'aac', 'audio/webm': 'webm' };
 const extOf = (blob, name = '') => EXT[blob.type] || (name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5) || 'bin';
 async function hashBlob(blob) { const d = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()); return [...new Uint8Array(d)].slice(0, 12).map(b => b.toString(16).padStart(2, '0')).join(''); }
@@ -1836,12 +1855,30 @@ P.list.innerHTML = Array.from({ length: N }, (_, i) => i + 1).map(n => `
       <div class="row"><label class="btn file">اختر صوت المدينة<input type="file" accept="audio/*,.mp3" data-k="city"></label><span class="note cs"></span></div>
       <div class="row"><span>ارتفاع صوتها:</span><input type="range" class="cv" min="0" max="1" step="0.05" value="0.6" aria-label="ارتفاع صوت المدينة ${n}"><output class="ocv">60%</output></div>
       <div class="row"><button class="btn" data-a="cplay">استمع</button><button class="btn" data-a="cstop">أوقف</button><button class="btn" data-a="cdel">إزالة</button></div>
+      <div class="objBox"></div>
       <h5>عدد الضيوف</h5>
       <div class="row cnt">${[1, 2, 3, 4, 5].map(v => `<button class="btn seg" data-a="count" data-v="${v}" aria-pressed="false">${v}</button>`).join('')}</div>
       <div class="gl"></div>
     </div>
   </details>`).join('');
 const row = n => P.list.querySelector(`.rm[data-n="${n}"]`);
+const roomLabel = k => k >= 12 ? names[k] + ' ' + k : names[k];
+const objects = createObjects({
+  rooms, renderer, scene, getMedia, loadKit: loadGltfKit, save: saveCfg, roomName: roomLabel,
+  build: (k, ref) => startBuild(k, null, ref), canBuild: () => GH.repo && GH.token,
+  storeMedia, renderOnly: RENDER
+});
+if (!RENDER) {
+  for (let k=1; k<=N; k++) objects.panel(k, row(k).querySelector('.objBox'));
+  for (const k of [0,11,12,13,14,15]) {
+    const details = document.createElement('details');
+    details.className='rm';
+    details.innerHTML='<summary><b></b><span>Objet 3D</span></summary><div class="objBox"></div>';
+    details.querySelector('b').textContent=roomLabel(k);
+    $('#extraObjectRooms').append(details);
+    objects.panel(k,details.querySelector('.objBox'));
+  }
+}
 const fmt = s => s.toFixed(1) + ' ث';
 function guestBlock(j) {
   return `<div class="gb" data-j="${j}">
@@ -2079,6 +2116,7 @@ $('#ghSave').addEventListener('click', async () => {
 function takeRefs(S) {
   const refs = new Map(), addRef = ref => { if (ref && ref.h) refs.set(ref.h, ref); };
   for (const s of S.rooms) if (s) { [s.wall, s.left, s.right, s.back, s.citySnd, ...(s.more || [])].forEach(addRef); for (const g of s.guests || []) { addRef(g.img); addRef(g.snd); addRef(g.model || null); } }
+  for (const list of S.objects || []) for (const item of list) addRef(item.model);
   return refs;
 }
 async function sendTake(id, statusEl) {
@@ -2117,6 +2155,8 @@ $('#takesList').addEventListener('click', async e => {
 const BSTEPS_ALL = {
   walls: [['', 'في الطابور… GitHub يجهّز العامل', 30], ['Get the pictures', 'يأخذ الصور…', 15], ['Tools', 'يحضّر أدوات الذكاء…', 100], ['Depth', 'يعرف القريب والبعيد في كل صورة…', 45], ['Save', 'يحفظ الجدران…', 20]],
   guest: [['', 'في الطابور… GitHub يجهّز العامل', 30], ['Get the pictures', 'يأخذ الصورة…', 15], ['Tools', 'يحضّر الأدوات…', 40], ['Shape', 'Hugging Face يصنع الشخصية من الصورة…', 240], ['Save', 'يخفف الضيف ويحفظه…', 20]] };
+BSTEPS_ALL.object = BSTEPS_ALL.guest.map((step,i) => i === 3 ? ['Shape','يحوّل الصورة إلى مجسّم…',200] :
+  i === 4 ? ['Save','يحفظ الغرض الخفيف…',20] : step);
 let BSTEPS = BSTEPS_ALL.walls;
 const B = { job: null, timer: 0, tick: 0, stage: 0, stageT: 0, actions: true };
 const bui = { box: $('#build'), title: $('#bTitle'), bar: $('#bBar'), step: $('#bStep'), time: $('#bTime'), hint: $('#bHint'), cancel: $('#bCancel'), enter: $('#bEnter'), retry: $('#bRetry'), close: $('#bClose') };
@@ -2132,26 +2172,27 @@ function showBuild() {
   if (actx) actx.suspend(); document.querySelectorAll('video').forEach(v => v.pause());
   joy = null; ui.joy.classList.add('hidden'); looks.clear(); for (const kc in keys) keys[kc] = false;
   BSTEPS = BSTEPS_ALL[B.job.kind || 'walls'];
-  bui.box.classList.remove('hidden', 'done', 'bad'); bui.title.textContent = B.job.kind === 'guest' ? `المصنع يصنع الضيف ${B.job.j + 1} في ${names[B.job.k]} ثلاثي الأبعاد` : `المصنع يبني جدران ${names[B.job.k]}`; bui.hint.hidden = false;
+  bui.box.classList.remove('hidden', 'done', 'bad'); bui.enter.textContent = B.job.kind === 'object' ? 'ضع الغرض في الغرفة' : 'ادخل المدينة';
+  bui.title.textContent = B.job.kind === 'object' ? 'Objet 3D · ' + roomLabel(B.job.k) : B.job.kind === 'guest' ? `المصنع يصنع الضيف ${B.job.j + 1} في ${names[B.job.k]} ثلاثي الأبعاد` : `المصنع يبني جدران ${names[B.job.k]}`; bui.hint.hidden = false; bui.box.setAttribute('aria-label',bui.title.textContent);
   bui.cancel.classList.toggle('hidden', B.job.phase !== 'wait'); bui.enter.classList.add('hidden'); bui.retry.classList.add('hidden'); bui.close.classList.add('hidden');
   B.stage = -1; setStage(0); clearInterval(B.tick); B.tick = setInterval(drawBuild, 1000); drawBuild();
 }
 function setStage(i, text) { if (i !== B.stage) { B.stage = i; B.stageT = Date.now(); } bui.step.textContent = text || BSTEPS[i][1]; drawBuild(); }
 function drawBuild() {
   const j = B.job; if (!j) return;
-  bui.time.textContent = `مضى ${mmss((Date.now() - j.t0) / 1000)} · يأخذ عادة ${j.kind === 'guest' ? 'من 4 إلى 10' : 'من 3 إلى 6'} دقائق`;
+  bui.time.textContent = `مضى ${mmss((Date.now() - j.t0) / 1000)} · يأخذ عادة ${j.kind !== 'walls' ? 'من 4 إلى 10' : 'من 3 إلى 6'} دقائق`;
   if (j.phase === 'wait' || j.phase === 'send') bui.bar.style.width = (100 * (B.stage + Math.min(0.9, (Date.now() - B.stageT) / 1000 / BSTEPS[B.stage][2])) / BSTEPS.length).toFixed(1) + '%';
 }
 function guestItem(k, j) {   // the guest's own picture, or the built-in one
   const g = R[k].guests[j] || {}, def = (DEFAULT_GUESTS[k] || [])[j];
   return g.img ? { key: g.img.h, ref: g.img } : def ? { key: `guest-${k}-${j}`, src: def } : null;
 }
-async function startBuild(k, j = null) {
+async function startBuild(k, j = null, object = null) {
   if (B.job) return;
   if (!GH.repo || !GH.token) { toast('اربط GitHub أولًا في «التصوير والفيديوهات»: المصنع يعمل هناك.', 3500); return; }
-  const guest = j !== null, gi = guest ? guestItem(k, j) : null, items = guest ? (gi ? [gi] : []) : buildItems(k);
+  const guest = j !== null, gi = guest ? guestItem(k, j) : null, items = object ? [{ key: 'obj-' + object.h, ref: object }] : guest ? (gi ? [gi] : []) : buildItems(k);
   if (!items.length) { toast(guest ? 'اختر صورة للضيف أولًا: الجسم كاملًا، والخلفية سادة.' : `اختر صورة لـ${names[k]} أولًا.`, 3500); return; }
-  B.job = { id: `${Date.now().toString(36)}-${k}${guest ? '-g' + j : ''}`, kind: guest ? 'guest' : 'walls', k, j, t0: Date.now(), sha: '', runId: 0, phase: 'send' }; B.actions = true;
+  B.job = { id: `${Date.now().toString(36)}-${k}${guest ? '-g' + j : ''}`, kind: object ? 'object' : guest ? 'guest' : 'walls', object, k, j, t0: Date.now(), sha: '', runId: 0, phase: 'send' }; B.actions = true;
   showBuild(); setStage(0, 'يرسل الصور إلى المصنع…');
   try {
     const list = [];
@@ -2161,8 +2202,8 @@ async function startBuild(k, j = null) {
       if (!(await ghExists(path))) { const blob = await idb.get('m:' + it.ref.h); if (!blob) throw new Error('لم أجد إحدى صور المدينة في الهاتف. اخترها من جديد.'); await ghPut(path, blob, 'media ' + it.ref.h); }
       list.push({ key: it.key, src: path });
     }
-    const body = JSON.stringify({ id: B.job.id, kind: B.job.kind, city: k, guest: j, reuse: true, items: list });   // a guest already made is only rigged again: no new credits
-    const r = await ghFetch(`/contents/factory/jobs/${B.job.id}.json`, { method: 'PUT', body: JSON.stringify({ message: 'build walls ' + B.job.id, content: btoa(body) }) });
+    const body = JSON.stringify({ id: B.job.id, kind: object ? 'guest' : B.job.kind, staticObject: !!object, city: k, guest: j, reuse: true, items: list });   // a guest already made is only rigged again: no new credits
+    const r = await ghFetch(`/contents/factory/jobs/${B.job.id}.json`, { method: 'PUT', body: JSON.stringify({ message: 'build ' + B.job.kind + ' ' + B.job.id, content: btoa(body) }) });
     if (!r.ok) throw new Error(ghError(r.status));
     B.job.sha = (await r.json()).commit.sha; B.job.phase = 'wait'; cfg.build = B.job; saveCfg();
     bui.cancel.classList.remove('hidden'); setStage(0); pollBuild();
@@ -2207,6 +2248,18 @@ async function finishBuild(conclusion, done) {
     done = done || await readDone(j);
     if (!done) return conclusion === 'cancelled' ? buildEnd('bad', 'أُلغي البناء. لم يتغير شيء.') : buildFailed('تعذّر البناء على GitHub. أعد المحاولة بعد قليل.');
     const good = (done.items || []).filter(i => i.ok);
+    if (j.kind === 'object') {
+      const it = done.items?.[0];
+      if (!it?.ok || it.key !== 'obj-' + j.object.h) return buildFailed(it?.quota ? 'انتهت الحصة المتاحة. جرّب لاحقًا.' : 'تعذّر تحويل الغرض. جرّب صورة واضحة بخلفية بسيطة.');
+      setStage(4,'ينزّل الغرض إلى الهاتف…');
+      const r = await ghFetch('/contents/guests3d/' + it.key + '.glb', {accept:'application/vnd.github.raw'});
+      if (!r.ok) throw new Error(ghError(r.status));
+      const data = await r.blob();
+      const model = await storeMedia(data.slice(0,data.size,'model/gltf-binary'), 'object.glb');
+      if (j !== B.job || j.phase !== 'wait') return;
+      j.placed = await objects.add(j.k, model, j.object, j.id);
+      return buildEnd('done','✓ جاهز! اختر مكان الغرض بإصبعك، ثم احفظه.');
+    }
     if (j.kind === 'guest') {
       const it = (done.items || [])[0] || {};
       if (!it.ok) return buildFailed(it.quota ? 'انتهت حصة Hugging Face المجانية لهذا اليوم. جرّب غدًا، والضيف يبقى صورة حتى ذلك.' : 'لم يستطع Hugging Face صنع الشخصية الآن. جرّب بعد قليل، أو بصورة أوضح (الجسم كاملًا، خلفية سادة).');
@@ -2239,8 +2292,15 @@ function hideBuild() {
   if (G.playing && actx) actx.resume(); return k;
 }
 bui.close.addEventListener('click', hideBuild);
-bui.retry.addEventListener('click', () => startBuild(hideBuild()));
-bui.enter.addEventListener('click', () => { const k = hideBuild(); closePanel(); startOrResume(); respawn(k); });
+bui.retry.addEventListener('click', () => {
+  const job = B.job;
+  startBuild(hideBuild(), job.j ?? null, job.object || null);
+});
+bui.enter.addEventListener('click', () => {
+  const job = B.job, k = hideBuild();
+  if (job.kind === 'object') { objects.edit(k, job.placed); return; }
+  closePanel(); startOrResume(); respawn(k);
+});
 bui.cancel.addEventListener('click', async () => {
   const j = B.job; if (!j || j.phase !== 'wait') return; bui.cancel.disabled = true;
   try {
@@ -2378,6 +2438,7 @@ function readRoomCfg(x) {   // also reads settings saved by the older version (o
 async function restore() {
   const c = await idb.get('cfg');
   if (c) {
+    const restoringObjects = objects.restore(c.objects);
     if (Array.isArray(c.names)) c.names.forEach((v, k) => { if (k >= 1 && k <= N && v) names[k] = v; });
     if (names[2] === 'تيبازة' && names[3] === 'وهران') { names[2] = 'وهران'; names[3] = 'تيبازة'; }   // Oran is now the second city
     if (names[3] === 'تيبازة') names[3] = 'الجلفة';   // Djelfa is now the third city
@@ -2387,6 +2448,7 @@ async function restore() {
     G.autoDoors = c.autoDoors !== false; $('#gAuto').checked = G.autoDoors;
     G.dust = typeof c.dust === 'number' ? c.dust : 0.5; $('#gDust').value = G.dust; $('#oDust').textContent = Math.round(G.dust * 100) + '%'; updateLights(playerRoom);
     G.relief = typeof c.relief === 'number' ? c.relief : 0.6; $('#gRelief').value = G.relief; $('#oRelief').textContent = G.relief.toFixed(2) + ' م'; cfg.build = c.build || null;
+    await restoringObjects;
     P.size.value = G.size; P.oSize.textContent = G.size.toFixed(1) + ' م'; P.speed.value = G.speed; P.oSpeed.textContent = Math.round(G.speed * 100) + '%'; P.trim.checked = G.autoTrim;
   }
   redrawNames();
@@ -2522,6 +2584,7 @@ if (RENDER) window.__render = {
     for (let k = 1; k <= N; k++) if (R[k].citySnd) await loadCitySound(k);
     try { await document.fonts.ready; redrawNames(); } catch (e) {}
     ui.title.textContent = '';   // no title on the video
+    await objects.restore(S.objects);
     await streetReady; await propsReady; await playerArms.ready;
     return { dur: take.dur, guests: chasers.length };
   },
@@ -2548,6 +2611,7 @@ if (RENDER) window.__render = {
     placeChasers(t, s.scare); applyFX(s.fade, s.scare, s.scareT, s.flash);
     if (s.scare && !ui.scareImg.complete) await ui.scareImg.decode().catch(() => {});
     ui.title.style.opacity = titleOpacity(t);
+    objects.focus(playerRoom);
     renderer.render(scene, camera);
     if (s.armSwing !== undefined) playerArms.draw(renderer, camera.aspect, s.armSwing, s.armBob, s.punch, s.guard);
     return s;
@@ -2619,7 +2683,7 @@ if (RENDER) window.__render = {
 rebuildChasers(); updateLights(0);
 const clock = new THREE.Clock();
 if (!RENDER) renderer.setAnimationLoop(() => {
-  if (B.job || mapPause) { clock.getDelta(); return; }
+  if (B.job || mapPause || objects.draw()) { clock.getDelta(); return; }
   const elapsed = clock.getDelta(), dt = Math.min(elapsed, 0.05), t = clock.elapsedTime - mapPausedSeconds;
   advanceFinish(dt);
   if (G.playing && !G.busy && !finish) updatePlayer(dt);
@@ -2644,6 +2708,7 @@ if (!RENDER) renderer.setAnimationLoop(() => {
   if (nd) { const lb = nd.target ? 'أغلق' : 'افتح'; if (ui.act.textContent !== lb) ui.act.textContent = lb; }
   for (const b of bulbs) b.intensity = b.base * (0.95 + Math.random() * 0.08);
   const bs = rooms[playerRoom].bulbs; if (bs.length && Math.random() < 0.004) { const b = bs[Math.floor(Math.random() * bs.length)]; b.visible = false; setTimeout(() => { b.visible = true; }, 90); }
+  objects.focus(playerRoom);
   renderer.render(scene, camera);
   if (G.playing) playerArms.draw(renderer, camera.aspect, undefined, undefined,
     action ? action.punch : punchPose, action ? action.guard : guardPose);
