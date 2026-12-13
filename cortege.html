@@ -18,11 +18,11 @@ output{position:fixed;top:17%;left:50%;transform:translateX(-50%);white-space:no
 </style>
 <header><b id="score">🚗 1</b><progress id="meter" value="0" max="1"></progress><button id="pause" aria-label="توقيف مؤقت">Ⅱ</button></header>
 <output id="msg"></output><section id="panel"><h1 id="title">كورتيج الحومة 🇩🇿</h1><p id="desc">اسحب لجمع السيارات وتفادي الحفر.<br>الدوران تلقائي عند المنعطفات.</p><button id="go">انطلق</button><small style="display:block;font:11px Arial;margin-top:12px" dir="ltr"><a style="color:#bfdfed" href="https://sketchfab.com/3d-models/20f9af9b8a404d5cb022ac6fe87f21f5" target="_blank" rel="noopener">Generic passenger car pack</a> · Comrade1280 · <a style="color:#bfdfed" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a><br>Adapted colors, mesh format &amp; wedding decor</small></section>
-<script src="cortege-cars.js"></script>
+<script src="cortege-cars.js?v=095d0fd"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
 <script>
 const $=id=>document.getElementById(id);
-window.onerror=()=>{$('desc').textContent='تعذّر تشغيل العرض الثلاثي الأبعاد. جرّب تحديث الصفحة في Chrome.'};
+window.onerror=()=>{if(typeof weddingFleet==="undefined"){document.getElementById("desc").textContent="تعذّر تحميل السيارات. تأكد من الإنترنت ثم أعد المحاولة.";document.getElementById("go").textContent="إعادة التحميل";document.getElementById("go").onclick=()=>location.reload();return}$('desc').textContent='تعذّر تشغيل العرض الثلاثي الأبعاد. جرّب تحديث الصفحة في Chrome.'};
 const T=THREE, scene=new T.Scene(),camera=new T.PerspectiveCamera(54,1,.2,105);
 scene.background=new T.Color(0xffefd6);scene.fog=new T.Fog(0xffefd6,32,85);
 const renderer=new T.WebGLRenderer({antialias:true});
