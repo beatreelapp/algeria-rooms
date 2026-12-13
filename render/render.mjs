@@ -100,8 +100,12 @@ async function openTake(env, take) {
     await page.route(/^https:\/\//, r => r.request().url().includes('three.module')
       ? r.fulfill({ path: process.env.THREE_LOCAL, contentType: 'text/javascript' }) : r.abort());
   }
+  const cityVersion = take.settings?.cityVersion;
+  if (cityVersion != null && cityVersion !== 1) throw Error('Unsupported city version');
+  const gamePage = cityVersion === 1 ? 'city-lab.html' : 'index.html';
+  const city = cityVersion === 1 ? '&cityVersion=1' : '';
   const layout = take.settings?.layout === 'grid' ? '&layout=grid' : '';
-  await page.goto(`http://127.0.0.1:${env.port}/index.html?render=1${layout}`);
+  await page.goto(`http://127.0.0.1:${env.port}/${gamePage}?render=1${layout}${city}`);
   await page.waitForFunction(() => window.__ready === true && !!window.__render, null, { timeout: 90000 });
   await page.evaluate(t => window.__render.load(t, ''), take);
   return { page, close: () => ctx.close() };
