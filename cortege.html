@@ -116,6 +116,59 @@ function batch(pos,colors,uv,map){
  if(uv)g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
  scene.add(new T.Mesh(g,new T.MeshBasicMaterial({map,side:T.DoubleSide,vertexColors:true})))
 }
+// A curved crown shared by all date palms. Each blade is cut out of one small texture.
+const feather=texture(ctx=>{
+ ctx.fillStyle='#cec274';ctx.fillRect(0,62,192,4);
+ for(const side of [-1,1])for(let i=0;i<24;i++){
+  const t=i/24,x=t*171+3,y=side*(15+42*Math.sin(Math.PI*t)**.66)*(1-rand()*.19);
+  ctx.fillStyle=['#ffffff','#d3e6ba','#baca98','#edf2c5'][i%4];
+  ctx.beginPath();ctx.moveTo(x,64);ctx.quadraticCurveTo(x+7,64+y*.64,Math.min(192,x+18+rand()*19),64+y);
+  ctx.quadraticCurveTo(x+12,64+y*.55,x+5,64);ctx.fill()
+ }
+});
+const bladeUV=[],bark=[],browns=[];
+for(let j=0;j<20;j++){
+ const a=j*2.39996,layer=Math.floor(j/7),r=[1.82,2.1,1.42][layer]*(.87+rand()*.21);
+ const lift=[.37,1.18,1.66][layer]+.35*rand(),fall=[1.95,1.45,.46][layer]+.3*rand();
+ const tint=[0x436a32,0x346039,0x658235,0x506f25,0x49814b,0x80a542,0x97b63b][layer*2+j%3];
+ function blade(t,k){
+  let x=r*t,z=k*.45;
+  return [x*Math.cos(a)-z*Math.sin(a),lift*Math.sin(t*1.98)-fall*t*t,z*Math.cos(a)+x*Math.sin(a)]
+ }
+ for(let f=0;f<6;f++){
+  const u=f/6,v=(f+1)/6;
+  surface(leaves,greens,[blade(u,-1),blade(u,1),blade(v,-1),blade(v,1)],tint);
+  bladeUV.push(u,0,u,1,v,0,v,0,u,1,v,1)
+ }
+}
+function palmPart(pos,colors,uv,map){
+ const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+ g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+ if(uv)g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+ return new T.Mesh(g,new T.MeshBasicMaterial({map,side:T.DoubleSide,vertexColors:true,alphaTest:.49}))
+}
+const crown=palmPart(leaves,greens,bladeUV,feather);
+const crowns=new T.InstancedMesh(crown.geometry,crown.material,70);
+const footMap=texture(ctx=>{
+ const grad=ctx.createRadialGradient(96,64,3,96,64,62);
+ grad.addColorStop(0,'#422406ca');grad.addColorStop(1,'#46220800');ctx.fillStyle=grad;ctx.fillRect(0,0,192,128)
+});
+const feet=new T.InstancedMesh(new T.PlaneGeometry(3.2,2.1),new T.MeshBasicMaterial({map:footMap,transparent:true,depthWrite:false}),70);
+let palms=0;
+function datePalm(x,z){
+ const h=3.65+rand()*1.25,lean=.16+rand()*.41,angle=rand()*6.28,size=.81+rand()*.24;
+ function trunk(t,i,r){
+  const a=i*Math.PI/4;
+  return [x+lean*t*t*Math.cos(angle)+r*Math.cos(a),t*h-.07,z+lean*t*t*Math.sin(angle)+r*Math.sin(a)]
+ }
+ for(let i=0;i<8;i++)for(let f=0;f<16;f++){
+  const t=f/16,u=(f+1)/16,r=.146+.085*(2*t-1)**2;
+  const c=[0xb68b60,0x9b6b48,0x76513b,0x61422c,0x805733,0x906243,0xae8451,0xc79961][i];
+  surface(bark,browns,[trunk(t,i,r),trunk(t,i+1,r),trunk(u,i,r+.026),trunk(u,i+1,r+.026)],f%3?c:new T.Color(c).multiplyScalar(.69))
+ }
+ dummy.position.set(...trunk(1,0,0));dummy.scale.set(size,size,size);dummy.rotation.set(0,angle,0);dummy.updateMatrix();crowns.setMatrixAt(palms,dummy.matrix);
+ dummy.position.set(x,-.018,z);dummy.scale.set(1,1,1);dummy.rotation.set(-Math.PI/2,0,angle);dummy.updateMatrix();feet.setMatrixAt(palms++,dummy.matrix)
+}
 for(const side of [-1,1]){
  let prev=pose(-10,side*8.15),style=0;
  for(let d=-9;d<finish+28;d+=.3){
@@ -135,22 +188,11 @@ for(const side of [-1,1]){
   uvs.push(l,0,r,0,l,1,l,1,r,0,r,1);
   prev=next
  }
- for(let d=3;d<finish;d+=19){
-  const [x,z]=pose(d,side*6.92),h=3.5+rand();
-  world(x,h/2,z,.24,h,.24,0x985e39);world(x,.48,z,.27,.96,.27,white);
-  for(let j=0;j<11;j++){
-   const a=j*2.4,r=1.1+rand()*.95,bend=rand()*1.4;
-   function pt(t,k){
-    const u=t*r,v=k*.22*Math.sin(t*Math.PI);
-    return [x+u*Math.cos(a)-v*Math.sin(a),h+1.12*Math.sin(t*2.8)-bend*t*t-Math.abs(v),z+u*Math.sin(a)+v*Math.cos(a)]
-   }
-   for(let f=0;f<5;f++)for(let k of [-1,1]){
-    const t=f/5;surface(leaves,greens,[pt(t,0),pt(t,k),pt(t+.2,0),pt(t+.2,k)],k===1?0x7dba36:0x398140)
-   }
-  }
+ for(let d=side>0?8:3;d<finish;d+=17+rand()*5){
+  const [x,z]=pose(d,side*7.04);datePalm(x,z)
  }
 }
-batch(leaves,greens,null,null);
+crowns.count=feet.count=palms;scene.add(crowns,feet);batch(bark,browns,null,null);
 // Close the vista beyond the finish.
 const [endX,endZ]=pose(finish+21);
 world(endX,5,endZ,17,10,2,white);
@@ -240,6 +282,48 @@ function car(color,bride=false){
  return g
 }
 const colors=[0xffb000,0x149dfa,0xe33442,0x17ba82,0xaf77de];
+// Broken asphalt, recessed edges and branching fissures. Three shared road decals.
+function crater(){
+ const canvas=document.createElement('canvas');canvas.width=canvas.height=384;
+ const ctx=canvas.getContext('2d');ctx.translate(192,192);ctx.scale(1,.83);
+ const edge=[],phase=rand()*6;
+ for(let i=0;i<96;i++){
+  let a=i*Math.PI/48,r=108+12*Math.sin(a*3+phase)+9*Math.cos(a*7)+8*Math.sin(a*5+phase)+rand()*15;
+  edge.push([r*Math.cos(a),r*Math.sin(a)])
+ }
+ function ring(k,offset,c){
+  ctx.fillStyle=c;ctx.beginPath();
+  for(let [x,y] of edge)ctx.lineTo(x*k,y*k+offset);
+  ctx.closePath();ctx.fill()
+ }
+ function crack(x,y,a,n){
+  ctx.beginPath();ctx.moveTo(x,y);
+  for(let i=0;i<n;i++){
+   const t=a+rand()*1.65-.825;x+=Math.cos(t)*7;y+=Math.sin(t)*7;
+   ctx.lineTo(x,y)
+  }
+  ctx.strokeStyle='#1b1d22';ctx.lineWidth=n*.53;ctx.stroke()
+ }
+ for(let i=0;i<24;i++){
+  const j=Math.floor(rand()*96),[x,y]=edge[j],a=j*Math.PI/48;
+  crack(x,y,a,4+Math.floor(rand()*6));crack(x+15*Math.cos(a),y+15*Math.sin(a),a+.7,4)
+ }
+ ring(1.055,0,'#404450');ring(1.015,0,'#98938a');ring(.99,1,'#262327');
+ const grad=ctx.createLinearGradient(0,-95,0,108);
+ grad.addColorStop(0,'#797571');grad.addColorStop(.24,'#464346');grad.addColorStop(.8,'#191a21');grad.addColorStop(1,'#0d1016');
+ ring(.957,0,grad);ring(.81,-5,'#14151b');
+ const base=ctx.createRadialGradient(0,-6,9,0,-6,97);
+ base.addColorStop(0,'#383537');base.addColorStop(1,'#12151c');ring(.77,-5,base);
+ for(let i=0;i<1550;i++){
+  const [x,y]=edge[i%96],r=i<950?.82+rand()*.32:rand()*.82;
+  const s=i<950?rand()*5+1:rand()*3;
+  ctx.fillStyle=i<950?['#292b2f','#48454a','#7f7974','#333539','#afa597'][i%5]:'#97887655';
+  ctx.fillRect(x*r+rand()*4,y*r,s*1.45,s)
+ }
+ const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;
+ return new T.Mesh(new T.PlaneGeometry(4.15,4.15),new T.MeshBasicMaterial({map,transparent:true,depthWrite:false}))
+}
+const craters=[crater(),crater(),crater()];
 const events=[];
 for(let i=0,s=53;s<finish-14;i++,s+=16){
  let good=i%5===0||i%5===2, lane=[-3.3,0,3.3,0,-3.3,3.3,-3.3,0,3.3,0][i%10];
@@ -247,8 +331,8 @@ for(let i=0,s=53;s<finish-14;i++,s+=16){
  if(good){
   box(g,0,2.8,0,1.45,.41,.42,0x28ff77);box(g,0,2.8,0,.41,1.52,.42,0x28ff77);
  }else{
-  for(let j=0;j<5;j++)box(g,0,.054,0,2.45,.055,1.67,0x211c26,j*.64);
-  for(let j=0;j<10;j++)box(g,1.23*Math.sin(j*.63),.09,1.15*Math.cos(j*.63),.52,.14,.31,j%2?0x937760:0x71594e,j*.63)
+  const hole=craters[i%3].clone();hole.rotation.x=-Math.PI/2;hole.rotation.z=(rand()-.5)*.8;hole.position.y=.038;g.add(hole)
+
  }
  move(g,s,lane);events.push({s,lane,good,g})
 }
