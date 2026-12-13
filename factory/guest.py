@@ -220,11 +220,11 @@ def attempt(provider, src, dest, seconds):
     return REASONS[code - 10] if 10 <= code < 10 + len(REASONS) else 'failed'
 
 
-def generate(src, item, static, deadline):
+def generate(src, item, static, deadline, *, free_only=False):
     history = item['attempts'] = []
     with tempfile.TemporaryDirectory(dir='.') as folder:
         raw = os.path.join(folder, 'raw.glb')
-        for provider in [*SPACES, *PAID]:
+        for provider in (SPACES if free_only else [*SPACES, *PAID]):
             event = {'provider': provider}
             history.append(event)
             if provider in PAID and not os.getenv(PAID[provider]):
@@ -269,14 +269,20 @@ def main():
         job = json.load(open(p, encoding='utf-8'))
         if job.get('kind') != 'guest':
             continue
-        static = job.get('staticObject') is True
+        object_job = job.get('staticObject') is True
         res = {'id': job.get('id'), 'ok': True, 'items': []}
-        for it in job.get('items', []):
+        for index, it in enumerate(job.get('items', [])):
+            accessory = (not object_job and index == 1 and len(job['items']) == 2
+                         and job.get('separateAccessory') is True)
+            static = object_job or accessory
             key, src = str(it.get('key', '')), str(it.get('src', ''))
             item = {'key': key, 'ok': False}
             try:
                 if not re.fullmatch(r'[\w.-]{1,80}', key) or '..' in src or src.startswith('/') or not os.path.isfile(src):
                     raise ValueError('picture not found: ' + src)
+                if accessory and not res['items'][0].get('rigged'):
+                    item['error'] = 'No animated character to attach to'
+                    raise StopIteration
                 # Separate cache keys prevent an object from replacing a walking guest.
                 if static != key.startswith('obj-'):
                     raise ValueError('wrong model namespace')
@@ -289,7 +295,7 @@ def main():
                     shutil.copy(final, 'statue.glb')
                     print('reusing', final, flush=True)
                 else:
-                    if not generate(src, item, static, deadline):
+                    if not generate(src, item, static, deadline, free_only=accessory):
                         raise StopIteration
                     if static:
                         os.replace('object.glb', final)
@@ -321,3 +327,4 @@ if __name__ == '__main__':
     if len(sys.argv) == 5 and sys.argv[1] == '--provider':
         sys.exit(worker(*sys.argv[2:]))
     main()
+
