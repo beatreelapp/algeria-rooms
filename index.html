@@ -1822,6 +1822,7 @@ function spawnAt(k) { const r = rooms[k], P = toWorld(r, k ? r.ex : 0, GRID ? -r
   if (GRID && r.prop) P.x += r.prop.r + 0.9; pos.set(P.x, 1.6, P.z); yaw = r.yaw; pitch = 0; }
 function wakeRoom(k, delay) { for (const c of chasers) if (c.k === k && c.hp > 0 && !c.active) activate(c, delay + c.j * 0.6); }
 function respawn(k) {
+  liveImpact=null;
   finish = null;
   setHealth(100);
   for (const c of chasers) {
@@ -2027,6 +2028,57 @@ function advanceFinish(dt) {
   if (before < replayStart + 0.32 && finish.age >= replayStart + 0.32) sfx('wallop', 1);
   if (finish.age >= finishEnd) finish = null;
 }
+// One reusable world-space sprite for the baked Three.Quarks burst.
+// Select frames by elapsed time, so separate video jobs can seek into a hit.
+const impactSprite=new THREE.Sprite(new THREE.SpriteMaterial({
+  transparent:true,depthWrite:false,toneMapped:false,fog:false
+}));
+impactSprite.name='Punch impact';
+impactSprite.visible=false;
+impactSprite.renderOrder=8;
+world.add(impactSprite);
+let liveImpact=null, impactTrack=[];
+const impactReady=import('./player/impact-sheet.js?v=1').then(async ({default:url})=>{
+  const img=new Image();img.src=url;await img.decode();
+  const map=new THREE.Texture(img);
+  map.colorSpace=THREE.SRGBColorSpace;
+  map.generateMipmaps=false;map.minFilter=THREE.LinearFilter;
+  map.repeat.set(.25,.25);map.needsUpdate=true;
+  impactSprite.material.map=map;impactSprite.material.needsUpdate=true;
+}).catch(e=>console.warn('Impact effect unavailable',e));
+
+function paintImpact(hit,age,shot,reduced){
+  const sprite=impactSprite,mat=sprite.material;
+  sprite.visible=false;
+  if(!hit||!mat.map)return;
+  const [room,idx,side,ko]=hit,c=chasers[idx];
+  if(!c||room!==playerRoom)return;
+  if(ko&&shot?.idx===idx){
+    age=shot.age>=replayStart?(shot.age-replayStart-.32)*.5:shot.age;
+  }
+  if(age<0||age>=.4)return;
+  const frame=Math.min(15,Math.floor(age*40));
+  mat.map.offset.set((frame%4)*.25,(3-Math.floor(frame/4))*.25);
+  const dx=c.pos.x-camera.position.x,dz=c.pos.z-camera.position.z;
+  const distance=Math.hypot(dx,dz);
+  if(distance<.35||distance>4)return;
+  const forward=Math.min(.35,distance*.25),offset=side*.065;
+  sprite.position.set(c.pos.x-(dx*forward+dz*offset)/distance,
+    Math.min(1.63,G.size*.71),c.pos.z-(dz*forward-dx*offset)/distance);
+  const w=Math.min(ko?1.82:1.28,(distance-forward)*(ko?1.23:.92))*(reduced?.65:1);
+  sprite.scale.set(w,w,1);
+  mat.rotation=side*.29;
+  mat.opacity=reduced?.42:1;
+  sprite.visible=true;
+}
+function replayImpact(t,shot){
+  let i=impactTrack.length-1;
+  while(i>=0&&impactTrack[i][0]>t)i--;
+  if(i<0){impactSprite.visible=false;return}
+  const [start,,hit]=impactTrack[i];
+  paintImpact(hit,t-start,shot,RT.settings.reducedImpact);
+}
+
 const punchPad = $('#punchPad');
 let guardPose = 0, guardHold = 0, windup = 0;
 let punchSide = 0, punchTime = 0, punchPose = 0, hitIndex = -1, hitLight = 0;
@@ -2071,6 +2123,7 @@ function updatePunch(dt) {
   const enabled = G.playing && !G.busy;
   punchPad.classList.toggle('hidden', !enabled || !!finish);
   if (!enabled) {
+    liveImpact=null;
     guardPose = guardHold = 0;
     punchSide = punchPose = hitLight = 0;
     hitIndex = -1;
@@ -2094,6 +2147,9 @@ function updatePunch(dt) {
       c.taunt = 0;
       c.hp = Math.max(0, c.hp - 25);
       sfx('wallop', 0);
+      const hit=[playerRoom,hitIndex,punchSide,c.hp===0];
+      liveImpact={hit,at:clock.elapsedTime-mapPausedSeconds};
+      ev('impact',hit);
       if (c.hp === 25) { c.wait = 0; c.flee = 1.14; }
       c.wait = Math.max(c.wait, c.flee ? 0.22 : 0.55);
       if (!c.hp) {
@@ -2242,7 +2298,7 @@ function snapFrame(t) {   // [t, x, z, yaw, pitch, bob, room, fade, scare, scare
   return f.map(r3);
 }
 function snapshotSettings() {
-  return { ...(cityGrid?{cityVersion:1,cities:{}}:{}), skies: skies.snapshot(), wallTrial: !!applyTrial, objects: objects.snapshot(), layout: 'grid', startRoomLook: START_ROOM_LOOK, size: G.size, names: names.slice(), showNames: G.showNames, dust: G.dust, relief: G.relief,
+  return { reducedImpact: REDUCED, ...(cityGrid?{cityVersion:1,cities:{}}:{}), skies: skies.snapshot(), wallTrial: !!applyTrial, objects: objects.snapshot(), layout: 'grid', startRoomLook: START_ROOM_LOOK, size: G.size, names: names.slice(), showNames: G.showNames, dust: G.dust, relief: G.relief,
     rooms: R.map((x, k) => k === 0 ? null : { wall: x.wall, front: x.front, left: x.left, right: x.right, back: x.back, more: x.more, wallOff: x.wallOff, count: x.count, citySnd: x.citySnd, cityVol: x.cityVol,
       guests: x.guests.slice(0, x.count).map((g, j) => ({ origin:g.origin, pace:g.pace, gesture:g.gesture, img: g.img, model: g.model === false ? false : g.model || null, turn: g.turn || 0, style: g.style || null, icon: g.icon !== false, snd: g.snd ? Object.assign({}, g.snd, { trim: ((chaserOf(k, j) || {}).trim || g.snd.trim || [0, 0]).map(r3) }) : null })) }) };
 }
@@ -4121,6 +4177,8 @@ if (RENDER) window.__render = {
     }
     healthEvents = take.events.filter(([, type]) => type === 'health');
     paintHealth(healthAt(0));
+    impactTrack=take.events.filter(e=>e[1]==='impact');
+    if(impactTrack.length)await impactReady;
     RT = take; mediaBase = base; decodeCtx = new OfflineAudioContext(2, 44100, 44100);
     const S = take.settings;
     if (GRID !== (S.layout === 'grid')) throw new Error('The renderer was opened with the wrong room layout');
@@ -4164,6 +4222,7 @@ if (RENDER) window.__render = {
     const action = directShot(s.finish);
     if (action) { s.punch = action.punch; s.guard = action.guard; s.hit = s.finish.idx; s.light = action.light; }
     showPunchHit(s.hit, s.light);
+    replayImpact(t,s.finish);
     placeChasers(t, s.scare); applyFX(s.fade, s.scare, s.scareT, s.flash);
     if (s.scare && !ui.scareImg.complete) await ui.scareImg.decode().catch(() => {});
     ui.title.style.opacity = titleOpacity(t);
@@ -4259,6 +4318,9 @@ if (!RENDER) renderer.setAnimationLoop(() => {
   else showPunchHit(hitIndex, hitLight);
   updateVoices(); updateCitySounds();
   placeChasers(t, FX.scare);
+  if(liveImpact&&t-liveImpact.at>=(liveImpact.hit[3]&&finish?finishEnd:.4))liveImpact=null;
+  if(liveImpact)paintImpact(liveImpact.hit,t-liveImpact.at,finish,REDUCED);
+  else impactSprite.visible=false;
   FX.fade += (FX.fadeTarget - FX.fade) * Math.min(1, dt * 9);
   applyFX(FX.fade, FX.scare, FX.scare ? (performance.now() - FX.scareStart) / 1000 : 0, 0);
   if (REC && REC.on) { const rt = recNow(); if (rt - REC.lastT >= 1 / 30 - 0.002) { REC.frames.push(snapFrame(r3(rt))); REC.lastT = rt; } ui.recTag.textContent = '● ' + fmtDur(rt); if (rt > MAX_REC) stopRecording(); }
