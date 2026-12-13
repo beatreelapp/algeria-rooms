@@ -296,6 +296,33 @@ body.studioOn #panel{visibility:hidden}
 #studio .orbit{display:flex;position:absolute;bottom:10px;inset-inline:0;gap:7px;align-items:center;justify-content:center}
 #studio .orbit .btn{background:#0b1528cd}
 #studioMsg{color:#ffd492!important}
+#studio [data-tab=power]{grid-column:1/-1;color:#ffe1a6;border-color:#ce9647}
+#studio.powerOpen .tools,#studio.powerOpen #stPlay,#studio.powerOpen #stLibrary{display:none}
+#studio.powerOpen .barTop{position:sticky;top:0;background:#192941;z-index:2;padding:4px 0}
+#studio #pwPanel .barTop{position:static;background:none}
+#pwPanel .row,#pwChoices{display:flex;flex-wrap:wrap;gap:6px;margin:9px 0}
+#pwPanel .btn{flex:1 1 auto;min-height:40px;font-size:14px}
+#pwPanel #pwChoices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+#pwPanel button[aria-pressed=true]{color:#ffdc94;border-color:#efb761;background:#513a23}
+#studio #pwDel{color:#ffa4a4}
+#studio #pwStatus{margin:8px 0;color:#ffdc94}
+#studio.powerOpen #stImage{width:53%;left:23.5%}
+#studio.powerOpen .deskTools{padding-top:4px}
+#studio.powerOpen #stSave{position:sticky;bottom:0;z-index:1}
+#studio.powerOpen .deskTools:after{content:'';display:block;height:5px}
+#studio.powerOpen .deskTools>.barTop{display:none}
+#studio.powerOpen #pwPanel{padding:7px 9px;margin-bottom:4px}
+#studio.powerOpen #pwPanel .barTop{position:sticky;top:-4px;background:#0e1929;z-index:3;gap:4px}
+#pwPanel .barTop .btn{flex:none}
+#studio.powerOpen #stName{margin:2px 0}
+#pwPanel #pwChoices{grid-template-columns:repeat(3,minmax(0,1fr))}
+#pwPanel .btn{padding:4px;line-height:1.15;min-height:38px}
+#pwPanel #pwStatus{min-height:18px;margin:3px 0}
+#pwPanel .row,#pwPanel #pwChoices{margin:5px 0;gap:4px}
+#pwPanel .note{font-size:13px;line-height:1.4}
+#pwTabs button[aria-pressed=true]{border-bottom:3px solid #ffbd52}
+#studio.powerOpen #stSave{bottom:-2px;box-shadow:0 6px 0 #152338}
+@media(max-width:350px){#pwPanel .btn{font-size:12px}}
 @media (orientation:portrait){#studio{grid-template-columns:1fr;grid-template-rows:43% 57%}#studio .stage{grid-row:1}#studio .deskTools{grid-row:2}}
 </style>
 <div id="studio" class="ui hidden" role="dialog" aria-modal="true" aria-label="استوديو الشخصيات">
@@ -307,6 +334,17 @@ body.studioOn #panel{visibility:hidden}
     <button class="btn" data-tab="model">المجسّم</button><button class="btn" data-tab="voice">الصوت</button>
     <button class="btn" data-tab="motion">الحركات</button><button class="btn" data-tab="dialogue">الحوار</button>
     <button class="btn" data-tab="gestures">الإيماءات</button><button class="btn" data-tab="behavior">السلوك</button>
+    <button class="btn" data-tab="power">استوديو القدرات</button>
+   </div>
+   <div class="section" data-part="power" id="pwPanel" hidden>
+    <div class="barTop"><strong>استوديو القدرات</strong><button class="btn" id="pwBack">للشخصية</button><button class="btn" id="pwExit">خروج</button></div>
+    <div class="row" id="pwTabs"><button class="btn" data-pane="item">المعدّات</button><button class="btn" data-pane="fx">المؤثرات</button><button class="btn" data-pane="move">الحركة والصوت</button></div>
+    <div id="pwChoices"></div>
+    <label class="btn file full" id="pwFile">＋ صورة من هاتفي<input id="pwUpload" type="file" accept="image/*"></label>
+    <div id="pwSound" hidden><label>صوت القدرة<select class="txt" id="pwTone"></select></label></div>
+    <div class="note" role="status" id="pwStatus"></div>
+    <div class="row"><button class="btn" id="pwPlay">▶ جرّب</button><button class="btn" id="pwReset">تراجع</button><button class="btn" id="pwDel">حذف القدرة</button></div>
+    <div class="note">تظهر تلقائيًا أثناء المطاردة دون تغيير الضرر. الحفظ يثبّتها على هذه الشخصية فقط.</div>
    </div>
    <div class="section" data-part="model">
     <div class="row"><label class="btn file">صورة<input id="stPhoto" type="file" accept="image/*"></label><label class="btn file">مجسّم GLB<input id="stFile" type="file" accept=".glb"></label></div>
@@ -395,7 +433,7 @@ body.studioOn #panel{visibility:hidden}
 <div id="cityPhotos"></div>
 <output id="cityState" role="status">جارٍ تجهيز المصنع…</output>
 <div class="row"><button id="cityPreview" class="btn pri" disabled>معاينة المدينة</button><button id="cityUndo" class="btn" disabled>الصور الافتراضية</button></div>
-<p class="note">عند إرسال اللقطة، تُرفع صور المدن الظاهرة فيها إلى مستودع اللعبة العام مع ملفات التصوير.</p>
+<p class="note">عند إرسال اللقطة، تُرفع صور القدرات وصور المدن الظاهرة فيها إلى مستودع اللعبة العام مع ملفات التصوير.</p>
 </details>
 
   <div class="sec" id="allSkies">
@@ -577,6 +615,7 @@ for(let a of [-32,0,32])for(let b of [-48,-16,16,48]){
  return {scene,display,posts,sky}
 }
 
+import {clearPower,bindPower,animatePower,gear,effects,moves,tones} from './player/powers.js?v=1';
 import { createSkies } from './player/skies.js?v=all3';
 import { createObjects } from './player/objects.js';
 import { createPlayerArms } from './player/arms.js?v=guard1';
@@ -1435,7 +1474,7 @@ function makeChaser(k, j) {
 function rebuildChasers() {   // one guest object per guest the settings ask for, in a fixed order (city, then place in line)
   for (const c of chasers) {
     if (c.bar) { world.remove(c.bar); c.bar.material.dispose(); }
-    c.dead = true; c.tok++;
+    clearPower(c);c.dead = true; c.tok++;
     if (c.voice) { try { if (c.voice.isPlaying) c.voice.stop(); } catch (e) {} try { c.voice.gain.disconnect(); } catch (e) {} }
     dropModel(c); world.remove(c.icon); c.icon.material.dispose(); world.remove(c.mesh); c.mesh.geometry.dispose(); if (c.mesh.material.map) c.mesh.material.map.dispose(); c.mesh.material.dispose();
   }
@@ -1659,6 +1698,7 @@ function noiseHit(ctx, out, t, freq, peak, dur, type = 'bandpass', sweep = 0) {
   s.connect(f).connect(g).connect(out); s.start(t); s.stop(t + dur + 0.05);
 }
 const SFX = {   // shared by the live game and the video renderer
+  castSound:(ctx,out,t,tone)=>tone==='zap'?noiseHit(ctx,out,t,2800,.36,.25,'bandpass',260):noiseHit(ctx,out,t,420,.32,.34,'bandpass',2000),
   dodge: (ctx, out, t) => noiseHit(ctx, out, t, 500, 0.42, 0.22, 'bandpass', 3100),
   wallop: (ctx, out, t, slow) => {
     noiseHit(ctx, out, t, slow ? 330 : 650, 0.72, slow ? 0.52 : 0.26, 'lowpass', 75);
@@ -1873,6 +1913,7 @@ function applyFX(fade, scare, scareT, flash) {
 // ---------- guests chase you; doors stop them ----------
 function placeChasers(t, scare = 0) {
   for (const c of chasers) {
+    drawCast(c,t,scare);
     const down = c.hp === 0;
     let bobY = 0;
     paintEnemyHealth(c, world, camera, G.size, scare);
@@ -2300,7 +2341,7 @@ function snapFrame(t) {   // [t, x, z, yaw, pitch, bob, room, fade, scare, scare
 function snapshotSettings() {
   return { reducedImpact: REDUCED, ...(cityGrid?{cityVersion:1,cities:{}}:{}), skies: skies.snapshot(), wallTrial: !!applyTrial, objects: objects.snapshot(), layout: 'grid', startRoomLook: START_ROOM_LOOK, size: G.size, names: names.slice(), showNames: G.showNames, dust: G.dust, relief: G.relief,
     rooms: R.map((x, k) => k === 0 ? null : { wall: x.wall, front: x.front, left: x.left, right: x.right, back: x.back, more: x.more, wallOff: x.wallOff, count: x.count, citySnd: x.citySnd, cityVol: x.cityVol,
-      guests: x.guests.slice(0, x.count).map((g, j) => ({ origin:g.origin, pace:g.pace, gesture:g.gesture, img: g.img, model: g.model === false ? false : g.model || null, turn: g.turn || 0, style: g.style || null, icon: g.icon !== false, snd: g.snd ? Object.assign({}, g.snd, { trim: ((chaserOf(k, j) || {}).trim || g.snd.trim || [0, 0]).map(r3) }) : null })) }) };
+      guests: x.guests.slice(0, x.count).map((g, j) => ({ power:g.power, origin:g.origin, pace:g.pace, gesture:g.gesture, img: g.img, model: g.model === false ? false : g.model || null, turn: g.turn || 0, style: g.style || null, icon: g.icon !== false, snd: g.snd ? Object.assign({}, g.snd, { trim: ((chaserOf(k, j) || {}).trim || g.snd.trim || [0, 0]).map(r3) }) : null })) }) };
 }
 let preparingTake=false;
 async function startRecording() {
@@ -2323,6 +2364,7 @@ async function startRecording() {
   ui.count.classList.add('hidden');
   REC = { on: true, t0: performance.now(), lastT: -1, frames: [], events: [], startRoom: playerRoom, settings: snapshotSettings() };
   REC.cityFiles=cityFiles;
+  for(const c of chasers)c.castAt=null;
   preparingTake=false;
   ev('health', G.health);
   for (const c of chasers) if (c.hp !== 100) ev('enemy', [c.idx, c.hp, c.facing, c.fallAge]);
@@ -2335,6 +2377,10 @@ function stopRecording() {
   const dur = r3(recNow());
   const d = new Date(), id = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}${String(d.getSeconds()).padStart(2, '0')}-${Math.random().toString(36).slice(2, 6)}`;
   const take = { v: 2, id, created: Date.now(), dur, fps: 30, startRoom: REC.startRoom, settings: REC.settings, frames: REC.frames, events: REC.events };
+  const seenPowerRooms=new Set([take.startRoom,...take.frames.map(frame=>frame[6])]);
+  take.settings.rooms.forEach((room,i)=>{
+    if(room&&!seenPowerRooms.has(i))for(const g of room.guests)delete g.power;
+  });
   if(take.settings.cityVersion===1){
     const visited=new Set([take.startRoom,...take.frames.map(frame=>frame[6])]);
     for(const k of visited)if(REC.cityFiles[k])take.settings.cities[k]=REC.cityFiles[k];
@@ -2512,7 +2558,7 @@ async function manageCharacter(action,n,j,box) {
       note.textContent='تعذّر الحفظ على الهاتف. تحقّق من المساحة.'; return;
     }
     if (switching) {
-      stopPreview();
+      clearPower(c);c.castAt=null;stopPreview();
       if (c.voice?.isPlaying) c.voice.stop();
       c.buf=null; c.trim=[0,0]; c.pendingSnd=false;
       dropModel(c); setGuestPlaceholder(c);
@@ -2532,6 +2578,100 @@ async function manageCharacter(action,n,j,box) {
 }
 // The studio borrows the renderer, never the live guest's pose.
 let studio=null;
+const studioBase=new THREE.Vector3();
+const defaultPower=()=>({item:'none',fx:'none',move:'arc',tone:'wind'});
+function powerLabel(p){
+  return !p?'بلا قدرة':[p.item==='photo'?'صورتي':gear[p.item],effects[p.fx],moves[p.move],tones[p.tone]].join(' · ');
+}
+function dirtyPower(s){
+  return JSON.stringify(s?.g.power||null)!==s?.initialPower;
+}
+function powerUI(s){
+  const p=s.g.power||defaultPower(),key=s.pane||'item',opts={item:gear,fx:effects,move:moves}[key];
+  $('#pwFile').hidden=key!=='item';$('#pwSound').hidden=key!=='move';
+  for(const b of $('#pwTabs').children)b.setAttribute('aria-pressed',String(b.dataset.pane===key));
+  $('#pwChoices').replaceChildren();
+  for(const [id,title] of Object.entries(opts)){
+    const b=document.createElement('button');b.className='btn';b.textContent=title;
+    b.setAttribute('aria-pressed',String(p[key]===id));
+    b.onclick=()=>{
+      const next={...p,[key]:id};
+      if(key==='item')delete next.photo;
+      if(key==='move'&&!s.g.power)next.fx='Burst';
+      setPower(s,next);
+    };
+    $('#pwChoices').append(b);
+  }
+  $('#pwTone').value=p.tone;
+  $('#pwPlay').disabled=$('#pwDel').disabled=$('#pwTone').disabled=!s.g.power;
+  $('#pwReset').disabled=!dirtyPower(s);
+  $('#pwStatus').textContent=powerLabel(s.g.power)+(dirtyPower(s)?' · لم يُحفظ بعد':'');
+  $('#stSave').textContent=s.powerMode?(s.g.power?'تثبيت وحفظ الشخصية':'حفظ الشخصية بلا قدرة'):'حفظ الشخصية وتطبيقها';
+  $('[data-tab="power"]').textContent='استوديو القدرات'+(s.g.power?' ✓':'');
+}
+async function setPower(s,p){
+  if(studio!==s)return;
+  s.g.power=p&&(p.item!=='none'||p.fx!=='none')?p:null;
+  powerUI(s);s.pAge=0;
+  if(!s.powerMode)return;
+  s.solo=!s.model&&!s.portrait&&$('#stImage').hidden;
+  const rig=bindPower(s,s.g.power,s.scene,picOf);
+  if(!rig)return;
+  const current=s.powerRig;
+  if(!await rig && studio===s && current===s.powerRig)$('#pwStatus').textContent='تعذّر تحميل القدرة. اختر عنصرًا آخر.';
+}
+function setupPowers(){
+  $('#pwTone').replaceChildren(...Object.entries(tones).map(([v,k])=>new Option(k,v)));
+  $('#pwTone').onchange=e=>{if(studio.g.power){setPower(studio,{...studio.g.power,tone:e.target.value});testPower();}};
+  for(const b of $('#pwTabs').children)b.onclick=()=>{studio.pane=b.dataset.pane;powerUI(studio);};
+  $('#pwBack').onclick=()=>studioMode('model');
+  $("#pwExit").onclick=studioExit;
+  function testPower(){
+    const s=studio,p=s.g.power;if(!p)return;
+    s.pAge=0;initAudio();
+    if(actx&&p.tone!=='none')SFX.castSound(actx,master,actx.currentTime,p.tone);
+  }
+  $('#pwPlay').onclick=testPower;
+  $('#pwReset').onclick=()=>setPower(studio,JSON.parse(studio.initialPower));
+  $('#pwDel').onclick=()=>{if(confirm('إزالة القدرة من هذه الشخصية؟ يمكنك التراجع قبل الحفظ.'))setPower(studio,null);};
+  $('#pwUpload').onchange=async e=>{
+    const f=e.target.files[0],s=studio,g=s.g;e.target.value='';if(!f)return;
+    $('#stControls').disabled=true;
+    try{
+      const {c,url}=await imageCanvas(f,256);URL.revokeObjectURL(url);
+      const blob=await new Promise(resolve=>c.toBlob(resolve,'image/png'));
+      const photo=await storeMedia(blob,'prop.png');
+      if(!await idb.get('m:'+photo.h))throw Error();
+      if(studio===s&&s.g===g)await setPower(s,{...(g.power||defaultPower()),item:'photo',photo});
+    }catch{if(studio===s)$('#pwStatus').textContent='تعذّر حفظ الصورة. جرّب صورة أصغر.';}
+    finally{if(studio===s)$('#stControls').disabled=false;}
+  };
+}
+let castTrack=[];
+function drawCast(c,t,scare){
+  const p=R[c.k].guests[c.j]?.power;
+  if(!p){if(c.powerRig)clearPower(c);return;}
+  if(!c.hp||scare||c.k!==playerRoom||!c.active){
+    if(c.powerRig)c.powerRig.group.visible=false;
+    c.castAt=null;return;
+  }
+  bindPower(c,p,world,picOf);
+  let age=2;
+  if(RENDER){
+    const events=castTrack[c.idx]||[];
+    for(let i=events.length-1;i>=0;i--)if(events[i]<=t){age=t-events[i];break;}
+  }else{
+    const dist=Math.hypot(camera.position.x-c.pos.x,camera.position.z-c.pos.z);
+    if(G.playing&&!G.busy&&!finish&&!c.flee&&!c.taunt&&c.wait<=0&&dist<7&&dist>1.3&&
+       (c.castAt==null||t-c.castAt>3.6)&&c.powerRig.group.children.length){
+      c.castAt=t;ev('cast',c.idx);
+      if(p.tone==='wind'||p.tone==='zap')sfx('castSound',p.tone);
+    }
+    if(c.castAt!=null)age=t-c.castAt;
+  }
+  animatePower(c,camera,c.pos,G.size,age,RENDER?RT.settings.reducedImpact:REDUCED);
+}
+
 const paceOf=g=>g?.pace==='slow'?0.7:g?.pace==='fast'?1.3:1;
 const gesturesList=[
   ['talk','كلام · مزامنة تلقائية',/^(?:idle[_ -]?)?(?:talking|talk|speaking)(?:[_ -]?loop)?$/i],
@@ -2645,6 +2785,26 @@ function gesturePanel(s,clips){
   syncGestures(s);
 }
 function studioMode(tab){
+  const s=studio;
+  if(s){
+    const was=s.powerMode;
+    s.powerMode=tab==='power';
+    $('#studio').classList.toggle('powerOpen',s.powerMode);
+    if(was||s.powerMode)$('#studio .deskTools').scrollTop=0;
+    if(s.powerMode){
+      const image=$('#stImage');
+      if(!s.model&&!image.hidden&&image.complete&&image.naturalWidth){
+        const map=new THREE.Texture(image);map.colorSpace=THREE.SRGBColorSpace;map.needsUpdate=true;
+        const sprite=s.portrait=new THREE.Sprite(new THREE.SpriteMaterial({map,transparent:true,depthWrite:false}));
+        const aspect=image.naturalWidth/image.naturalHeight;
+        sprite.scale.set(Math.min(1.7,1.9*aspect),Math.min(1.9,1.7/aspect),1);
+        sprite.position.set(0,1,-.15);sprite.renderOrder=-2;s.scene.add(sprite);image.hidden=true;
+      }
+      studioStop();s.zoom=s.spin=false;s.angle=0;s.pane='item';
+      $('#stZoom').textContent='تقريب الوجه';$('#stSpin').textContent='دوران تلقائي';
+      setPower(s,s.g.power);
+    }else{releasePortrait(s);clearPower(s);powerUI(s);}
+  }
   if(tab==='motion'||tab==='behavior') studioStop();
   for(const el of document.querySelectorAll('#studio [data-tab]')) el.setAttribute('aria-pressed',String(el.dataset.tab===tab));
   for(const el of document.querySelectorAll('#studio [data-part]')) el.hidden=el.dataset.part!==tab;
@@ -2678,7 +2838,13 @@ function studioStop(){
     s.playedAt=null;s.dialogueAction=null;s.speech=null;
   }
 }
+function releasePortrait(s){
+  if(!s.portrait)return;
+  s.portrait.removeFromParent();s.portrait.material.map.dispose();s.portrait.material.dispose();
+  s.portrait=null;$('#stImage').hidden=false;
+}
 function releaseStudio(s){
+  releasePortrait(s);
   if(!s.model) return;
   s.model.mixer.stopAllAction();
   s.model.mixer.uncacheRoot(s.root);
@@ -2688,7 +2854,8 @@ function releaseStudio(s){
 function studioExit(){
   const s=studio;
   if(!s || s.saving) return;
-  studioStop(); releaseStudio(s);
+  if(dirtyPower(s)&&!confirm('خروج دون حفظ تغييرات القدرة؟'))return;
+  clearPower(s);studioStop(); releaseStudio(s);
   for(const mesh of s.platform){mesh.geometry.dispose();mesh.material.dispose();}
   studio=null;
   if(cfg.build) setTimeout(resumeSaved,0);
@@ -2718,6 +2885,14 @@ function studioDraw(dt){
   const level=s.zoom?1.69:0.98;
   s.cam.position.set(0,level+(s.zoom?0:0.21),(s.zoom?1.06:3.85)*Math.max(1,0.69/aspect));
   s.cam.lookAt(0,level,0);
+  if(s.powerMode&&s.solo&&!s.zoom){
+    s.cam.position.z*=1.24;s.cam.lookAt(0,level,0);
+  }
+  if(s.powerMode&&s.powerRig){
+    s.pAge+=dt;
+    studioBase.y=s.solo?-.15:0;
+    animatePower(s,s.cam,studioBase,s.solo?1.8:2,s.pAge,REDUCED,true);
+  }
   renderer.setViewport(rect.left,innerHeight-rect.bottom,rect.width,rect.height);
   try {renderer.render(s.scene,s.cam);} finally {renderer.setViewport(0,0,innerWidth,innerHeight);}
 }
@@ -2759,7 +2934,7 @@ async function studioLoad(s,g){
       s.model={anims:gltf.animations,acts:new Set(),sets:{},mixer:new THREE.AnimationMixer(root)};
 
     }
-    studioOptions(s);
+    studioOptions(s);powerUI(s);
     if(root){
       const idle=moveSet(s.model,g.style||'auto').idle;
       studioClip(idle?.getClip() || gltf.animations[0]);
@@ -2782,7 +2957,7 @@ function openStudio(n,j,box){
   platform[0].position.y=-0.05; platform[1].rotation.x=-Math.PI/2;
   scene.add(pivot,light,rim,new THREE.HemisphereLight(0xfffaff,0x8999bd,1.7),...platform);
   const g=characterData(n,j);
-  const s=studio={n,j,box,scene,cam,pivot,platform,g,angle:0,rev:0,audioRev:0,playedAt:null};
+  const s=studio={n,j,box,scene,cam,pivot,platform,g,initialPower:JSON.stringify(g.power||null),angle:0,rev:0,audioRev:0,playedAt:null};
   document.body.classList.add('studioOn');$('#studio').classList.remove('hidden');
   $('#studio .deskTools').scrollTop=0;
   $('#stCaption').textContent=roomLabel(n)+' · الضيف '+(j+1);
@@ -2797,6 +2972,7 @@ async function studioSave(build=false){
   const s=studio;if(!s || s.saving) return;
   const {n,j,g}=s, name=$('#stName').value.trim();
   const old=R[n].guests[j], previous=cfg.characters, c=chaserOf(n,j);
+  if(s.powerRig?.failed){$('#pwStatus').textContent='تعذّر تحميل القدرة. غيّر الاختيار أو تراجع.';return;}
   if(!c || cfg.build || B.job){$('#studioMsg').textContent='انتظر انتهاء المهمة الحالية.';return;}
   if(build){
     if(!GH.repo || !GH.token){$('#studioMsg').textContent='اربط GitHub في إعدادات اللعبة أولاً.';return;}
@@ -2819,12 +2995,15 @@ async function studioSave(build=false){
   if(c.voice?.isPlaying) c.voice.stop();
   c.buf=null;c.trim=[0,0];c.pendingSnd=false;
   await Promise.all([loadChaserLook(c),loadChaserModel(c),loadChaserSound(c)]);
+  s.initialPower=JSON.stringify(g.power||null);
+  clearPower(c);c.castAt=null;
   allRows(); s.saving=false;studioExit();
   if(build) {studioReturn={n,j};startBuild(n,j);if(!B.job)studioReturn=null;}
   else s.box.querySelector('.characterNote').textContent='تم حفظ الشخصية وتطبيقها على هذا الضيف.';
 }
 let studioReturn=null;
 function setupStudio(){
+  setupPowers();
   const stage=$('#stStage');
   let drag=null;
   stage.onpointerdown=e=>{
@@ -2842,8 +3021,10 @@ function setupStudio(){
   $('#stSpin').onclick=()=>{studio.spin=!studio.spin;$('#stSpin').textContent=studio.spin?'إيقاف الدوران':'دوران تلقائي';};
   $('#stLibrary').onchange=async e=>{
     const s=studio, selected=cfg.characters.find(p=>p.character===e.target.value);
+    if(dirtyPower(s)&&!confirm('تبديل الشخصية دون حفظ تعديلات القدرة؟')){e.target.value=s.selectedKey||'';return;}
     const g=selected?copyGuest(selected):characterData(s.n,s.j);
     await studioLoad(s,g);
+    if(studio===s && s.g===g){s.selectedKey=e.target.value;s.initialPower=JSON.stringify(g.power||null);powerUI(s);}
     if(studio===s && s.g===g) $('#stName').value=g.character || roomLabel(s.n)+' '+(s.j+1);
   };
   for(const b of document.querySelectorAll('#studio [data-tab]')) b.onclick=()=>studioMode(b.dataset.tab);
@@ -3186,7 +3367,7 @@ function refreshCast(){
     const box=row(n).querySelector('.gl').children[j];
     const label=document.createElement('span'),sub=document.createElement('small');
     label.textContent=R[n].guests[j]?.character || 'الضيف '+(j+1);
-    sub.textContent=roomLabel(n)+' · '+(j+1);
+    sub.textContent=roomLabel(n)+' · '+(j+1)+(R[n].guests[j]?.power?' · قدرة مثبّتة':'');
     label.append(sub);
     button.append(box.querySelector('.thg').cloneNode(),label);
     button.onclick=()=>openStudio(n,j,row(n).querySelector('.gl').children[j]);
@@ -3418,7 +3599,7 @@ $('#ghSave').addEventListener('click', async () => {
 });
 function takeRefs(S) {
   const refs = new Map(), addRef = ref => { if (ref && ref.h) refs.set(ref.h, ref); };
-  for (const s of S.rooms) if (s) { [s.wall, s.front, s.left, s.right, s.back, s.citySnd, ...(s.more || [])].forEach(addRef); for (const g of s.guests || []) { addRef(g.img); addRef(g.snd); addRef(g.model || null); } }
+  for (const s of S.rooms) if (s) { [s.wall, s.front, s.left, s.right, s.back, s.citySnd, ...(s.more || [])].forEach(addRef); for (const g of s.guests || []) { addRef(g.power?.photo); addRef(g.img); addRef(g.snd); addRef(g.model || null); } }
   Object.values(S.skies || {}).forEach(addRef);
   if(S.cityVersion===1)for(const city of Object.values(S.cities||{}))for(const field of cityFields)addRef(city[field]);
   for (const list of S.objects || []) for (const item of list) addRef(item.model);
@@ -4020,7 +4201,7 @@ function readRoomCfg(x) {   // also reads settings saved by the older version (o
   if (typeof x.cityVol === 'number') t.cityVol = x.cityVol;
   if (Array.isArray(x.more)) t.more = x.more.filter(q => q && q.h).slice(0, 5);
   if (typeof x.wallOff === 'number') t.wallOff = x.wallOff;
-  if (Array.isArray(x.guests)) { t.guests = x.guests.slice(0, MAXG).map(g => ({ character: g?.character, pace:g?.pace, gesture:g?.gesture, origin: g?.origin, img: (g && g.img) || null, snd: (g && g.snd) || null, model: g && g.model === false ? false : (g && g.model && g.model.path !== 'guests/robot.glb' && g.model) || null, turn: (g && +g.turn) || 0, style: (g && g.style) || null, icon: !(g && g.icon === false) })); t.count = Math.max(1, Math.min(MAXG, +x.count || 1)); }
+  if (Array.isArray(x.guests)) { t.guests = x.guests.slice(0, MAXG).map(g => ({ power:g?.power, character: g?.character, pace:g?.pace, gesture:g?.gesture, origin: g?.origin, img: (g && g.img) || null, snd: (g && g.snd) || null, model: g && g.model === false ? false : (g && g.model && g.model.path !== 'guests/robot.glb' && g.model) || null, turn: (g && +g.turn) || 0, style: (g && g.style) || null, icon: !(g && g.icon === false) })); t.count = Math.max(1, Math.min(MAXG, +x.count || 1)); }
   else if (x.guest || x.snd) t.guests = [{ img: x.guest || null, snd: x.snd || null }];
   while (t.guests.length < t.count) t.guests.push({ img: null, snd: null });
   return t;
@@ -4188,6 +4369,9 @@ if (RENDER) window.__render = {
     S.names.forEach((v, k) => { if (v) names[k] = v; });
     for (let k = 1; k <= N; k++) R[k] = readRoomCfg(S.rooms[k]);
     redrawNames(); rebuildChasers();
+    castTrack=[];
+    for(const [at,type,i] of take.events)if(type==='cast'&&Number.isInteger(i)&&chasers[i]) (castTrack[i]??=[]).push(at);
+    await Promise.all(chasers.map(c=>bindPower(c,R[c.k].guests[c.j]?.power,world,picOf)));
     for (let k = 1; k <= N; k++) await loadWalls(k);
     await loadAllChasers();
     for (let k = 1; k <= N; k++) if (R[k].citySnd) await loadCitySound(k);
