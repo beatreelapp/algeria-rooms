@@ -17,7 +17,8 @@ output{position:fixed;top:17%;left:50%;transform:translateX(-50%);white-space:no
 @media(max-height:500px){section{bottom:2%;padding:8px}h1{font-size:21px}p{margin:4px}}
 </style>
 <header><b id="score">🚗 1</b><progress id="meter" value="0" max="1"></progress><button id="pause" aria-label="توقيف مؤقت">Ⅱ</button></header>
-<output id="msg"></output><section id="panel"><h1 id="title">كورتيج الحومة 🇩🇿</h1><p id="desc">اسحب لجمع السيارات وتفادي الحفر.<br>الدوران تلقائي عند المنعطفات.</p><button id="go">انطلق</button></section>
+<output id="msg"></output><section id="panel"><h1 id="title">كورتيج الحومة 🇩🇿</h1><p id="desc">اسحب لجمع السيارات وتفادي الحفر.<br>الدوران تلقائي عند المنعطفات.</p><button id="go">انطلق</button><small style="display:block;font:11px Arial;margin-top:12px" dir="ltr"><a style="color:#bfdfed" href="https://sketchfab.com/3d-models/20f9af9b8a404d5cb022ac6fe87f21f5" target="_blank" rel="noopener">Generic passenger car pack</a> · Comrade1280 · <a style="color:#bfdfed" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a><br>Adapted colors, mesh format &amp; wedding decor</small></section>
+<script src="cortege-cars.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
 <script>
 const $=id=>document.getElementById(id);
@@ -28,8 +29,8 @@ const renderer=new T.WebGLRenderer({antialias:true});
 document.body.append(renderer.domElement);
 function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setPixelRatio(Math.min(1.35,devicePixelRatio));renderer.setSize(innerWidth,innerHeight)}
 resize();window.onresize=resize;
-scene.add(new T.HemisphereLight(0xfffaff,0xffd5ab,2));
-const sun=new T.DirectionalLight(0xfff5dd,1.8);sun.position.set(-5,9,4);scene.add(sun);
+scene.add(new T.HemisphereLight(0xfffaff,0xffd5ab,1.52));
+const sun=new T.DirectionalLight(0xfff5dd,1.55);sun.position.set(-5,9,4);scene.add(sun);
 const cube=new T.BoxGeometry(),mat=new T.MeshLambertMaterial(),dummy=new T.Object3D();
 const batches=new Map();
 function box(parent,x,y,z,w,h,d,c,angle=0){
@@ -115,32 +116,86 @@ const gate=group();move(gate,finish,0);
 for(let side of [-1,1])box(gate,side*5,2.6,0,.65,5.2,.65,white);
 for(let i=0;i<20;i++)for(let j=0;j<2;j++)box(gate,i*.53-5,5+j*.53,0,.53,.53,.55,(i+j)%2?black:white);
 for(let i=-5;i<=5;i++)box(gate,i,5.95,0,.8,.44,.8,i%2?red:0xff9aae);
-function car(color,bride=false){
- const g=group(),b=(...args)=>box(g,...args);
- b(.08,.045,.18,2.22,.04,4.12,0x344351);
- b(0,.71,0,2.04,.83,3.94,color);b(0,1.31,.1,1.79,.58,2.25,black);b(0,1.65,.12,1.83,.16,1.85,color);
- for(let i of [-1,1]){
-  for(let j of [-1,1])b(i,.41,j*1.22,.25,.67,.72,black);
-  b(i*.71,.85,1.99,.53,.28,.08,red);b(i*.71,.85,-1.99,.5,.28,.08,white);
-  b(i*.91,1.32,.19,.09,.58,.13,color);
- }
- b(0,.68,2,.61,.22,.07,white);
- if(bride){
-  b(0,1.75,0,.26,.06,2.02,red);b(0,1.16,0,.26,.06,3.99,red);
-  for(let i of [-1,1]){
-   b(.31*i,1.91,.1,.59,.31,.52,red,.4*i);
-   b(i*.92,1.58,-1.38,.05,1.1,.05,white);
-   b(i*.92,2,-1.18,.08,.36,.4,0x009858);b(i*.92,2,-.8,.08,.36,.4,white)
+const paint=new T.MeshPhongMaterial({vertexColors:true,shininess:22,specular:0x555555});
+const models=weddingFleet.map(str=>{
+ const bytes=Uint8Array.from(atob(str),ch=>ch.charCodeAt(0)),v=new DataView(bytes.buffer),n=v.getUint16(0,true);
+ const xyz=[],normal=[],parts=[];
+ for(let i=0;i<n;i++){
+  const p=2+i*10;
+  for(let k=0;k<3;k++){
+   xyz.push(v.getInt16(p+k*2,true)/1000);
+   normal.push(v.getInt8(p+6+k)/126)
   }
-  b(0,1.98,.12,.28,.32,.38,0xffb91e)
+  parts.push(bytes[p+9])
  }
+ const geom=new T.BufferGeometry();
+ geom.setAttribute('position',new T.Float32BufferAttribute(xyz,3));
+ geom.setAttribute('normal',new T.Float32BufferAttribute(normal,3));
+ geom.setIndex(new T.BufferAttribute(new Uint16Array(bytes.buffer,2+n*10),1));
+ return {geom,parts}
+});
+const painted=new Map();
+function body(id,color){
+ const key=id+'-'+color;
+ if(!painted.has(key)){
+  const {geom,parts}=models[id],g=new T.BufferGeometry();
+  g.setIndex(geom.index);g.setAttribute('position',geom.attributes.position);g.setAttribute('normal',geom.attributes.normal);
+  const palette=[color,0x183549,0xce0520,0xfff9d5,0x121524,0x9eaab6].map(c=>new T.Color(c));
+  const rgb=[];
+  parts.forEach((k,i)=>{
+   let shade=palette[k].clone();
+   if(k===1)shade.lerp(new T.Color(0x74bdd4),Math.max(0,geom.attributes.normal.getY(i))*.7);
+   shade.toArray(rgb,3*i)
+  });
+  g.setAttribute('color',new T.Float32BufferAttribute(rgb,3));painted.set(key,g)
+ }
+ return new T.Mesh(painted.get(key),paint)
+}
+function texture(draw){
+ const c=document.createElement('canvas');c.width=192;c.height=128;draw(c.getContext('2d'));
+ const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;return map
+}
+const shadow=new T.Mesh(new T.PlaneGeometry(2.85,5.25),new T.MeshBasicMaterial({transparent:true,depthWrite:false,map:texture(ctx=>{
+ ctx.shadowColor='#000';ctx.shadowBlur=15;ctx.fillStyle='#111927';ctx.fillRect(22,12,148,104)
+}),opacity:.6}));
+shadow.rotation.x=-Math.PI/2;shadow.position.set(.04,.04,.05);
+const flagMat=new T.MeshBasicMaterial({side:T.DoubleSide,map:texture(ctx=>{
+ ctx.fillStyle='white';ctx.fillRect(0,0,192,128);ctx.fillStyle='#007848';ctx.fillRect(0,0,96,128);
+ ctx.fillStyle='#df1232';ctx.beginPath();ctx.arc(96,64,34,.97,5.31);ctx.arc(106,64,29,5.01,1.27,true);ctx.fill();
+ ctx.beginPath();for(let i=0;i<10;i++){let t=i*Math.PI/5,r=i%2?7:17;ctx.lineTo(112+r*Math.cos(t),64+r*Math.sin(t))}ctx.fill()
+})});
+const petal=new T.SphereGeometry(1,10,7);
+function wedding(g){
+ const petals=new T.InstancedMesh(petal,mat,35);let j=0;
+ function add(x,y,z,w,h,d,c,rot=0){
+  dummy.position.set(x,y,z);dummy.scale.set(w,h,d);dummy.rotation.set(0,rot,0);dummy.updateMatrix();
+  petals.setMatrixAt(j,dummy.matrix);petals.setColorAt(j++,new T.Color(c))
+ }
+ for(let side of [-1,1]){
+  const flag=new T.Mesh(new T.PlaneGeometry(.59,.39),flagMat);
+  flag.position.set(side*1.14,1.83,-.35);flag.rotation.set(-.48,-side*.37,side*.1);g.add(flag);
+  box(g,side*.87,1.41,-.49,.033,1.25,.033,0xcccccc);
+  add(.29*side,1.53,.61,.33,.15,.235,0xd80929,side*.24);
+  add(side*.22,1.43,.95,.1,.05,.38,red,-side*.47);
+  add(side*.39,1.04,-1.47,.085,.043,.66,red,side*.43);
+  for(let n=0;n<5;n++)add(side*(.06+n*.071),1.04,-1.64+n*.04,.12,.07,.07,0x197249,n)
+ }
+ add(0,1.56,.63,.147,.147,.17,0xff384c);
+ for(let i=0;i<14;i++){let a=i*2.4,r=Math.sqrt(i)*.08;add(Math.cos(a)*r,1.19-r*.32,-1.5+Math.sin(a)*r,.095,.09,.095,[red,0xfff7dc,0xff8d93][i%3])}
+ petals.count=j;g.add(petals);
+ box(g,0,1.39,.18,.16,.03,1.04,red);
+ box(g,0,.895,1.89,.17,.048,.64,red)
+}
+function car(color,bride=false){
+ const g=group();g.add(body(bride?0:1+colors.indexOf(color)%3,color),shadow.clone());
+ if(bride)wedding(g);
  return g
 }
 const colors=[0xffb000,0x149dfa,0xe33442,0x17ba82,0xaf77de];
 const events=[];
 for(let i=0,s=53;s<finish-14;i++,s+=16){
  let good=i%5===0||i%5===2, lane=[-3.3,0,3.3,0,-3.3,3.3,-3.3,0,3.3,0][i%10];
- const g=good?car(colors[events.length%colors.length]):group();
+ const g=good?car(colors[events.filter(e=>e.good).length%colors.length]):group();
  if(good){
   box(g,0,2.8,0,1.45,.41,.42,0x28ff77);box(g,0,2.8,0,.41,1.52,.42,0x28ff77);
  }else{
@@ -149,11 +204,13 @@ for(let i=0,s=53;s<finish-14;i++,s+=16){
  }
  move(g,s,lane);events.push({s,lane,good,g})
 }
-const cars=[car(white,true),...events.filter(e=>e.good).map((_,i)=>car(colors[i%5]))];bake();
+const cars=[car(0xffffff,true),...events.filter(e=>e.good).map((_,i)=>car(colors[i%5]))];bake();
 let state='intro',s,lane,goal,count,history,flash,ac,drag;
+
 function reset(){
+
  s=37;lane=goal=0;count=1;history=[];flash=0;
- events.forEach(e=>e.g.visible=true);$('msg').textContent='';hud()
+ events.forEach(e=>{e.hit=false;e.g.visible=true});$('msg').textContent='';hud()
 }
 function hud(){$('score').textContent='🚗 '+count;$('meter').value=(s-37)/(finish-37)}
 function sound(hz){
@@ -182,24 +239,28 @@ function tick(dt){
  s+=dt*(10+4*s/finish);lane+=T.MathUtils.clamp(goal-lane,-dt*15,dt*15);
  history.push([s,lane]);while(history[0][0]<s-cars.length*5-2)history.shift();
  if((flash-=dt)<=0)$('msg').textContent='';
- for(let e of events)if(e.g.visible&&Math.abs(e.s-s)<1.9&&Math.abs(e.lane-lane)<2.12){
-  e.g.visible=false;flash=.72;
-  if(e.good){count++;sound(820);$('msg').textContent='🚗 +1'}
+ for(let e of events)if(!e.hit&&Math.abs(e.s-s)<1.9&&Math.abs(e.lane-lane)<2.12){
+  e.hit=true;e.g.visible=false;flash=.72;
+  if(e.good){cars[count].children[0].geometry=e.g.children[0].geometry;count++;sound(820);$('msg').textContent='🚗 +1'}
   else{sound(105);if(count===1){stop('lost');return}count--;$('msg').textContent='💥 −1'}
  }
  for(const e of events)if(e.good&&e.s<s-2)e.g.visible=false;
  hud();if(s>=finish){$('meter').value=1;stop('won');sound(1040)}
 }
 function draw(){
+ for(const e of events)e.g.visible=e.s>=s-2&&e.s-s<65&&!e.hit;
  let j=history.length-1;
  cars.forEach((g,i)=>{
   g.visible=i<count;if(!g.visible)return;
   const d=s-i*5;while(j>0&&history[j][0]>d)j--;
   move(g,d,i&&j>=0?history[j][1]:lane)
  });
- const [x,z,a]=pose(s),height=camera.aspect>1?11:Math.max(21,10.5/camera.aspect);
+ const [x,z,a]=pose(s),height=camera.aspect>1?11:Math.max(17,8.6/camera.aspect);
  camera.position.set(x+Math.sin(a)*16,height,z+Math.cos(a)*16);
- const target=point(s+(camera.aspect>1?3:1.6));camera.lookAt(target.x,0,target.y);
+ const target=point(s+(camera.aspect>1?3:state==="intro"?-2:1.6));camera.lookAt(target.x,0,target.y);
+ if(state==='intro'&&camera.aspect<1){
+  camera.position.set(3.5,8.5,9.45);camera.lookAt(.42,.35,4.05)
+ }
  renderer.render(scene,camera)
 }
 let prev=0;
