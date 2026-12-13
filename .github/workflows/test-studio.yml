@@ -1,0 +1,70 @@
+name: Test character studio
+on:
+  push:
+    branches: [studio-preview-check-6]
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: |
+            player
+            guests
+            guests3d
+            walls
+            floors
+            skies
+            props
+            depth
+          persist-credentials: false
+      - run: npm i --no-save --no-package-lock --silent playwright-core three@0.170.0
+      - name: Studio
+        run: |
+          python3 -m http.server 8181 --bind 127.0.0.1 >/dev/null 2>&1 &
+          node --input-type=module <<'JS'
+          import {chromium} from 'playwright-core';
+          import assert from 'node:assert/strict';
+          const browser=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader','--use-angle=swiftshader']});
+          const page=await browser.newPage({viewport:{width:800,height:390},hasTouch:true});
+          const errors=[];
+          page.on('pageerror',e=>{if(!errors.length)console.log(e.stack);errors.push(e.message)});
+          await page.route('https://cdn.jsdelivr.net/npm/three@0.170.0/**',route=>route.fulfill({path:'node_modules/three/'+route.request().url.split('0.170.0/')[1],headers:{'Access-Control-Allow-Origin':'*'},contentType:'text/javascript'}));
+          page.setDefaultTimeout(45000);
+          try{
+          await page.goto('http://127.0.0.1:8181',{waitUntil:'domcontentloaded'});
+          await page.waitForFunction(()=>window.__game?.chasers.some(c=>c.k===3 && c.model));
+          console.log('loaded');
+          await page.click('#cust');
+          await page.click('.rm[data-n="3"] summary');
+          const open=()=>page.click('.rm[data-n="3"] [data-a="studio"]');
+          await open();
+          await page.waitForFunction(()=>!document.querySelector('#stSpin').disabled);
+          console.log('clips',await page.locator('#stClip option').count());
+          await page.click('#stSpin'); await page.click('#stZoom');
+          await page.click('[data-tab="motion"]');await page.selectOption('#stWalk','run');
+          await page.click('[data-tab="face"]');
+          console.log('gestures',await page.locator('#stGestures button').count());
+          await page.click('#stExit');
+          assert.notEqual(await page.evaluate(()=>__game.R[3].guests[0].style),'run');
+          await page.setViewportSize({width:390,height:800});
+          await open();await page.waitForFunction(()=>!document.querySelector('#stSpin').disabled);
+          await page.click('[data-tab="behavior"]');await page.selectOption('#stPace','fast');
+          await page.click('[data-tab="voice"]');
+          const wav=Buffer.alloc(8044);wav.write('RIFF');wav.writeUInt32LE(8036,4);wav.write('WAVEfmt ',8);wav.writeUInt32LE(16,16);wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);wav.writeUInt32LE(8000,24);wav.writeUInt32LE(8000,28);wav.writeUInt16LE(1,32);wav.writeUInt16LE(8,34);wav.write('data',36);wav.writeUInt32LE(8000,40);wav.fill(135,44);
+          await page.setInputFiles('#stSound',{name:'test.wav',mimeType:'audio/wav',buffer:wav});
+          await page.click('#stPlay');await page.waitForFunction(()=>document.querySelector('#stPlay').textContent.includes('إيقاف'));
+          await page.fill('#stName','test');await page.click('#stSave');
+          await page.waitForSelector('#studio',{state:'hidden'});
+          assert.equal(await page.evaluate(()=>__game.cfg.characters[0].pace),'fast');
+          await page.reload({waitUntil:'domcontentloaded'});
+          await page.waitForFunction(()=>window.__game?.chasers.some(c=>c.k===3 && c.model));
+          assert.equal(await page.evaluate(()=>__game.R[3].guests[0].pace),'fast');
+          assert.equal(await page.evaluate(()=>__game.R[3].guests[0].snd.name),'test.wav');
+          assert.deepEqual(errors,[]);
+          console.log('passed');
+          }finally{console.log((await page.locator('body').innerText()).slice(-400));await browser.close()}
+          JS
