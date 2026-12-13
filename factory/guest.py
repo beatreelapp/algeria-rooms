@@ -12,7 +12,8 @@ import glob, json, os, re, shutil, subprocess, traceback, sys, struct, tempfile,
 
 SPACES = ['trellis-community/TRELLIS', 'microsoft/TRELLIS.2', 'JeffreyXiang/TRELLIS']
 BLENDER_PY = os.environ.get('BLENDER_PY', 'python3.11')
-MAX_TRIS, TEX = '100000', '2048'   # detailed: one or two such guests are fine on a phone
+# Simplify the unrigged mesh only. The final pass keeps skinning and clips intact.
+MAX_TRIS, TEX = '45000', '1024'
 QUOTA = re.compile(r'quota|exceeded|ZeroGPU|GPU duration|limit', re.I)
 
 
