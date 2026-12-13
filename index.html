@@ -273,8 +273,8 @@ body.studioOn #panel{visibility:hidden}
    <select class="txt" id="stLibrary" aria-label="مكتبة الشخصيات"></select>
    <div class="tools">
     <button class="btn" data-tab="model">المجسّم</button><button class="btn" data-tab="voice">الصوت</button>
-    <button class="btn" data-tab="motion">الحركات</button><button class="btn" data-tab="lips">حركة الفم</button>
-    <button class="btn" data-tab="face">التعابير</button><button class="btn" data-tab="behavior">السلوك</button>
+    <button class="btn" data-tab="motion">الحركات</button><button class="btn" data-tab="dialogue">الحوار</button>
+    <button class="btn" data-tab="gestures">الإيماءات</button><button class="btn" data-tab="behavior">السلوك</button>
    </div>
    <div class="section" data-part="model">
     <div class="row"><label class="btn file">صورة<input id="stPhoto" type="file" accept="image/*"></label><label class="btn file">مجسّم GLB<input id="stFile" type="file" accept=".glb"></label></div>
@@ -289,20 +289,19 @@ body.studioOn #panel{visibility:hidden}
     <label>حركة المطاردة<select class="txt" id="stWalk"></select></label>
     <label>تجربة حركة من الملف<select class="txt" id="stClip"></select></label>
    </div>
-   <div class="section" data-part="lips" hidden>
-    <label class="chk"><input type="checkbox" id="stLip">تحريك الفم مع شدة الصوت</label>
-    <p class="note" id="stMouthInfo"></p>
+   <div class="section" data-part="dialogue" hidden>
+    <label>إيماءة التسجيل<select class="txt" id="stGestureSelect"></select></label>
+    <p class="note" id="stDialogueInfo"></p>
    </div>
-   <div class="section" data-part="face" hidden>
-    <label>تعبير الوجه<select id="stFace" class="txt"></select></label>
-    <div class="note" id="stFaceInfo"></div>
+   <div class="section" data-part="gestures" hidden>
+    <div class="note" id="stGestureHint"></div>
     <div class="row" id="stGestures"></div>
    </div>
    <div class="section" data-part="behavior" hidden>
     <label>أسلوب المطاردة<select id="stPace" class="txt"><option value="normal">عادي</option><option value="slow">متأنٍّ · أبطأ بنسبة ٣٠٪</option><option value="fast">مندفع · أسرع بنسبة ٣٠٪</option></select></label>
     <p class="note">جرّب إيقاع الحركة هنا. تتغيّر سرعة الاقتراب داخل اللعبة بعد الحفظ.</p>
    </div>
-   <button id="stPlay" class="btn full">▶ تجربة الصوت</button>
+   <button id="stPlay" class="btn full">▶ تجربة الحوار</button>
    <input id="stName" class="txt" maxlength="42" aria-label="اسم الشخصية" placeholder="اسم الشخصية">
    <button id="stSave" class="btn pri full">حفظ الشخصية وتطبيقها</button>
   </fieldset>
@@ -1198,7 +1197,7 @@ async function loadChaserModel(c) {
     const sh = new THREE.Mesh(new THREE.PlaneGeometry(h * 0.6, h * 0.6), new THREE.MeshBasicMaterial({ map: SHADOW, transparent: true, depthWrite: false }));
     sh.rotation.x = -Math.PI / 2; sh.position.y = h * 0.004; holder.add(sh); world.add(holder);
     c.model = { holder, grounded, groundY: -box.min.y, soleSamples, h, mixer: new THREE.AnimationMixer(root), anims: gltf.animations, acts: new Set(), sets: {}, face: null,
-      pivot, joints, contactMeshes, faceKeys:faceControls(root), shadow: sh }; c.mesh.visible = false;
+      pivot, joints, contactMeshes, shadow: sh }; c.mesh.visible = false;
   } catch (e) { if (!RENDER && !want.path) toast('تعذّر فتح مجسّم الضيف. تأكد أنه ملف GLB.', 3500); }   // a built-in one may not be made yet: then the picture stays
 }
 function dropModel(c) {
@@ -1266,7 +1265,7 @@ function placeModel(c, t) {   // where it stands, where it looks, and how its le
   const st = c.hp === 0 ? 'walk' : c.flee ? 'run' : guestStyle(c), S = moveSet(M, st), nom = (2.45 + c.k * 0.08) * (1 - c.j * 0.05) * G.speed * paceOf(R[c.k].guests[c.j]), size = G.size / 1.8;
   const useRun = st === 'run' || (st === 'auto' && nom > 1.9 * size), mv = st === 'auto' || st === 'walk' || st === 'run' ? (useRun ? S.run : S.walk) : S.move;
   const ref = st === 'zombie' || st === 'crouch' ? 0.9 : useRun ? 3.2 : 1.3, rate = c.flee ? 0.92 : st === 'dance' ? 1 : Math.min(2, Math.max(0.4, nom / (ref * size)));   // the legs keep pace with the feet, so they do not slide
-  const rest = (c.active && S.door) || S.idle;   // waiting at the door it talks or shakes its head; at home it just stands
+  const rest = (c.active && !(c.buf && R[c.k].guests[c.j]?.gesture) && S.door) || S.idle;   // Keep legacy door gestures only when no dialogue is configured.
   for (const a of M.acts) a.setEffectiveWeight(0);
   if (mv) { mv.setEffectiveWeight(rest ? moving : 1); mv.time = rest || moving > 0 ? (t * rate) % mv.getClip().duration : 0; }
   if (rest && rest !== mv) { rest.setEffectiveWeight(1 - moving); rest.time = t % rest.getClip().duration; }
@@ -1275,6 +1274,7 @@ function placeModel(c, t) {   // where it stands, where it looks, and how its le
     dance.setEffectiveWeight(taunt);
     dance.time = ((c.taunt - 0.28) * 1.28) % dance.getClip().duration;
   }
+  blendDialogue(c,M);
   M.mixer.update(0);
   M.grounded.position.y = M.groundY;
   if (!mv || moving === 0 || !M.soleSamples.length || !['auto', 'walk', 'run'].includes(st)) return;
@@ -1563,10 +1563,6 @@ function placeChasers(t, scare = 0) {
       restorePose(m);
       m.settledSize = null;
       placeModel(c, down ? 0 : t);
-      if(m.faceKeys.length){
-        const g=R[c.k].guests[c.j], at=RENDER?c.mouthTime:c.voice?.isPlaying?actx.currentTime-c.voiceStart:-1;
-        if(g && (g.lip||g.expression)) driveFace(m.faceKeys,g,c.buf,down?-1:at,c.trim);
-      }
       if (down && c.fallAge >= 1) m.settledSize = G.size;
     } else {
       bobY = Math.sin(t * (c.active ? 9 : 2) + c.k + c.j * 1.7) * (c.active ? 0.07 : 0.04);
@@ -1920,7 +1916,7 @@ function snapFrame(t) {   // [t, x, z, yaw, pitch, bob, room, fade, scare, scare
 function snapshotSettings() {
   return { skies: skies.snapshot(), wallTrial: !!applyTrial, objects: objects.snapshot(), layout: 'grid', startRoomLook: START_ROOM_LOOK, size: G.size, names: names.slice(), showNames: G.showNames, dust: G.dust, relief: G.relief,
     rooms: R.map((x, k) => k === 0 ? null : { wall: x.wall, front: x.front, left: x.left, right: x.right, back: x.back, more: x.more, wallOff: x.wallOff, count: x.count, citySnd: x.citySnd, cityVol: x.cityVol,
-      guests: x.guests.slice(0, x.count).map((g, j) => ({ origin:g.origin, pace:g.pace, expression:g.expression, lip:g.lip, img: g.img, model: g.model === false ? false : g.model || null, turn: g.turn || 0, style: g.style || null, icon: g.icon !== false, snd: g.snd ? Object.assign({}, g.snd, { trim: ((chaserOf(k, j) || {}).trim || g.snd.trim || [0, 0]).map(r3) }) : null })) }) };
+      guests: x.guests.slice(0, x.count).map((g, j) => ({ origin:g.origin, pace:g.pace, gesture:g.gesture, img: g.img, model: g.model === false ? false : g.model || null, turn: g.turn || 0, style: g.style || null, icon: g.icon !== false, snd: g.snd ? Object.assign({}, g.snd, { trim: ((chaserOf(k, j) || {}).trim || g.snd.trim || [0, 0]).map(r3) }) : null })) }) };
 }
 async function startRecording() {
   if (REC && REC.on) return;
@@ -2133,33 +2129,72 @@ async function manageCharacter(action,n,j,box) {
 // The studio borrows the renderer, never the live guest's pose.
 let studio=null;
 const paceOf=g=>g?.pace==='slow'?0.7:g?.pace==='fast'?1.3:1;
-const facePatterns={smile:/smile|happy|joy/i,angry:/angry|anger|browdown/i,sad:/sad|frown/i,open:/jawopen|mouthopen|visemeaa|^aa$/i};
-function faceControls(root){
-  const controls=[];
-  root.traverse(o=>{
-    if(!o.morphTargetInfluences) return;
-    for(const [name,index] of Object.entries(o.morphTargetDictionary||{})){
-      const key=Object.keys(facePatterns).find(k=>facePatterns[k].test(name.replace(/[_ .-]/g,'')));
-      if(key) controls.push({o,index,key,base:o.morphTargetInfluences[index]});
-    }
-  });
-  return controls;
+const gesturesList=[
+  ['talk','إيماءة كلام',/^(?:idle[_ -]?)?(?:talking|talk|speaking)(?:[_ -]?loop)?$/i],
+  ['no','هزّ الرأس',/idle[_ -]?no(?:[_ -]?loop)?$|head[_ -]?shake/i],
+  ['phone','مكالمة هاتفية',/talkingphone|phone[_ -]?talk/i],
+  ['dance','رقص',/dance/i]
+];
+function gestureOptions(clips){
+  return gesturesList.map(([key,label,re])=>({key,label,clip:clips.find(c=>c.duration>0 && re.test(c.name))})).filter(x=>x.clip);
 }
-function driveFace(controls,g,buf,time,trim){
-  if(!controls?.length) return;
-  let amount=0;
-  if(g.lip && buf && time>=0){
-    const from=trim?.[0]||0, duration=(trim?.[1]||buf.duration)-from;
-    const data=buf.getChannelData(0), start=Math.floor((from+time%Math.max(0.01,duration))*buf.sampleRate);
-    for(let i=0;i<64;i++) amount+=Math.abs(data[start+i*5]||0);
-    amount=Math.min(0.95,amount/8);
+function gestureTime(elapsed,trim,duration){
+  const period=(trim?.[1]||0)-(trim?.[0]||0);
+  return (period>0.05?elapsed%period:elapsed)%duration;
+}
+function blendDialogue(c,M){
+  const key=R[c.k].guests[c.j]?.gesture;
+  if(!key || key==='none' || !c.buf || !c.hp || c.flee || c.taunt) return;
+  const elapsed=RENDER?c.dialogueTime:c.sounding && c.voice?.isPlaying?actx.currentTime-c.voiceStart:-1;
+  if(!(elapsed>=0)) return;
+  if(M.gestureKey!==key){
+    M.gestureKey=key;
+    const clip=gestureOptions(M.anims).find(x=>x.key===key)?.clip;
+    M.gestureAction=null;
+    if(clip){
+      // Blend only upper-body bones so walking, feet and world position stay intact.
+      const tracks=clip.tracks.filter(t=>/(?:spine|chest|neck|head|clavicle|shoulder|upperarm|lowerarm|forearm|arm|hand)/i.test(t.name.split('.').slice(0,-1).join('.')) && t.name.endsWith('.quaternion'));
+      if(tracks.length){
+        const upper=new THREE.AnimationClip('dialogue_'+key,clip.duration,tracks);
+        M.gestureAction=M.mixer.clipAction(upper).play();
+        M.acts.add(M.gestureAction);
+      }
+    }
   }
-  for(const a of controls){
-    const value=a.key==='open'?amount:g.expression===a.key?0.8:0;
-    a.o.morphTargetInfluences[a.index]=Math.max(a.base,value);
+  const action=M.gestureAction;
+  if(!action) return;
+  action.time=gestureTime(elapsed,c.trim,action.getClip().duration);
+  action.setEffectiveWeight(Math.min(1,elapsed*8));
+}
+function selectedGesture(s){return s.options?.find(x=>x.key===s.g.gesture);}
+function syncGestures(s){
+  const chosen=selectedGesture(s);
+  $('#stDialogueInfo').textContent=(s.g.snd?(s.g.snd.name||'تسجيل'):'اختر تسجيلاً من «الصوت»')+' · '+(chosen?.label||'بدون إيماءة');
+  $('#stGestureSelect').value=chosen?.key||'none';
+  for(const b of $('#stGestures').children) b.setAttribute('aria-pressed',String(b.dataset.gesture===$('#stGestureSelect').value));
+  $('#stPlay').disabled=!s.g.snd;
+}
+function selectGesture(key){
+  const s=studio;
+  studioStop();s.g.gesture=key;syncGestures(s);
+  if(s.model) studioClip(selectedGesture(s)?.clip || moveSet(s.model,'auto').idle?.getClip());
+  $('#studioMsg').textContent=s.g.snd?'اضغط «تجربة الحوار» لسماع التسجيل مع الإيماءة.':'اختر تسجيلاً من «الصوت» لتجربة الحوار.';
+}
+function gesturePanel(s,clips){
+  s.options=gestureOptions(clips);
+  if(!selectedGesture(s) && s.g.gesture!=='none') s.g.gesture=s.options.find(x=>x.key==='talk')?.key||'none';
+  const options=[...s.options,{key:'none',label:'بدون إيماءة'}];
+  const buttons=$('#stGestures');buttons.replaceChildren();
+  $('#stGestureSelect').replaceChildren(...options.map(x=>new Option(x.label,x.key)));
+  for(const {key,label} of options){
+    const b=document.createElement('button');b.className='btn seg';b.textContent=label;b.dataset.gesture=key;
+    b.onclick=()=>selectGesture(key);buttons.append(b);
   }
+  $('#stGestureHint').textContent=s.options.length?'اختر إيماءة لتجربتها وربطها بتسجيل الشخصية.':'لا توجد إيماءات متوافقة في هذا الملف. يمكنك تشغيل الصوت وحده.';
+  syncGestures(s);
 }
 function studioMode(tab){
+  if(tab==='motion'||tab==='behavior') studioStop();
   for(const el of document.querySelectorAll('#studio [data-tab]')) el.setAttribute('aria-pressed',String(el.dataset.tab===tab));
   for(const el of document.querySelectorAll('#studio [data-part]')) el.hidden=el.dataset.part!==tab;
   if(studio?.model && (tab==='motion'||tab==='behavior')) studioMotion();
@@ -2172,6 +2207,7 @@ function studioClip(clip){
   const action=s.model.mixer.clipAction(clip);
   s.model.acts.add(action); action.reset().setEffectiveWeight(1).play();
   $('#stClip').value=String(s.model.anims.indexOf(clip));
+  return action;
 }
 function studioMotion(){
   const s=studio, m=s?.model;
@@ -2183,8 +2219,13 @@ function studioMotion(){
 }
 function studioStop(){
   stopPreview();
-  $('#stPlay').textContent='▶ تجربة الصوت';
-  if(studio) studio.playedAt=null;
+  $('#stPlay').textContent='▶ تجربة الحوار';
+  if(studio){
+    const s=studio;
+    s.audioRev=(s.audioRev||0)+1;
+    if(s.playedAt!=null && s.model) studioClip(moveSet(s.model,'auto').idle?.getClip());
+    s.playedAt=null;s.dialogueAction=null;
+  }
 }
 function releaseStudio(s){
   if(!s.model) return;
@@ -2211,8 +2252,11 @@ function studioDraw(dt){
   if(s.spin) s.angle+=dt*0.55;
   s.pivot.rotation.y=s.angle+(s.g.turn||0)*Math.PI/2;
   if(s.model){
-    s.model.mixer.update(dt*paceOf(s.g));
-    driveFace(s.faces,s.g,s.buf,s.playedAt==null?-1:actx.currentTime-s.playedAt,s.g.snd?.trim);
+    if(s.dialogueAction){
+      const a=s.dialogueAction;
+      a.time=gestureTime(Math.max(0,actx.currentTime-s.playedAt),null,a.getClip().duration);
+      s.model.mixer.update(0);
+    }else s.model.mixer.update(dt*paceOf(s.g));
   }
   const aspect=rect.width/rect.height;
   s.cam.aspect=aspect;s.cam.updateProjectionMatrix();
@@ -2223,23 +2267,11 @@ function studioDraw(dt){
   try {renderer.render(s.scene,s.cam);} finally {renderer.setViewport(0,0,innerWidth,innerHeight);}
 }
 function studioOptions(s){
-  const clips=s.model?.anims||[], has=key=>s.faces.some(a=>a.key===key);
+  const clips=s.model?.anims||[];
   $('#stClip').replaceChildren(...clips.map((c,i)=>new Option(c.name||String(i+1),String(i))));
   $('#stClip').disabled=$('#stWalk').disabled=!clips.length;
   $('#stWalk').value=s.g.style||'auto'; $('#stPace').value=s.g.pace||'normal';
-  $('#stLip').disabled=!has('open'); $('#stLip').checked=has('open') && !!s.g.lip;
-  $('#stMouthInfo').textContent=has('open')?'شغّل الصوت لمعاينة فتح الفم وإغلاقه.':'هذا المجسّم لا يحتوي على تحكّم معروف لفتح الفم.';
-  const face=$('#stFace');
-  face.replaceChildren(new Option('طبيعي',''));
-  for(const [key,label] of Object.entries({smile:'ابتسامة',angry:'غضب',sad:'حزن'})) if(has(key)) face.add(new Option(label,key));
-  face.disabled=face.options.length===1;
-  face.value=has(s.g.expression)?s.g.expression:'';
-  $('#stFaceInfo').textContent=face.disabled?'لا توجد تعابير وجه متوافقة.':'التعبير المختار يُحفظ مع الشخصية.';
-  const gestures=$('#stGestures');gestures.replaceChildren();
-  for(const [re,label] of [[/idle_talking_loop/i,'إيماءة كلام'],[/idle_no/i,'هزّ الرأس'],[/dance/i,'رقص']]){
-    const clip=clips.find(c=>re.test(c.name));if(!clip) continue;
-    const b=document.createElement('button');b.className='btn';b.textContent=label;b.onclick=()=>studioClip(clip);gestures.append(b);
-  }
+  gesturePanel(s,clips);
   $('#stSoundName').textContent=s.g.snd?.name||'لم تختر تسجيلاً بعد.';
   $('#stPlay').disabled=!s.g.snd;
   $('#stMake').disabled=!(s.g.img || guestPicture(s.g,s.n,s.j));
@@ -2261,7 +2293,7 @@ async function studioLoad(s,g){
     }else picture=await picOf(g.img,guestPicture(g,s.n,s.j),1024);
     if(studio!==s || s.rev!==rev) return;
     releaseStudio(s);
-    s.g=g; s.angle=0;s.zoom=s.spin=false;s.buf=null;s.faces=[];
+    s.g=g; s.angle=0;s.zoom=s.spin=false;s.playedAt=null;
     $('#stImage').hidden=!picture;
     if(picture) $('#stImage').src=picture.url;
     if(root){
@@ -2270,7 +2302,7 @@ async function studioLoad(s,g){
       offset.position.set(-(box.min.x+box.max.x)/2,-box.min.y,-(box.min.z+box.max.z)/2);
       offset.add(root);s.pivot.scale.setScalar(size);s.pivot.add(offset);s.root=root;
       s.model={anims:gltf.animations,acts:new Set(),sets:{},mixer:new THREE.AnimationMixer(root)};
-      s.faces=faceControls(root);
+
     }
     studioOptions(s);
     if(root){
@@ -2295,7 +2327,7 @@ function openStudio(n,j,box){
   platform[0].position.y=-0.05; platform[1].rotation.x=-Math.PI/2;
   scene.add(pivot,light,rim,new THREE.HemisphereLight(0xfffaff,0x8999bd,1.7),...platform);
   const g=characterData(n,j);
-  const s=studio={n,j,box,scene,cam,pivot,platform,g,faces:[],angle:0,rev:0,playedAt:null};
+  const s=studio={n,j,box,scene,cam,pivot,platform,g,angle:0,rev:0,audioRev:0,playedAt:null};
   document.body.classList.add('studioOn');$('#studio').classList.remove('hidden');
   $('#studio .deskTools').scrollTop=0;
   $('#stCaption').textContent=roomLabel(n)+' · الضيف '+(j+1);
@@ -2362,21 +2394,32 @@ function setupStudio(){
   for(const b of document.querySelectorAll('#studio [data-tab]')) b.onclick=()=>studioMode(b.dataset.tab);
   $('#stWalk').onchange=e=>{studio.g.style=e.target.value;studioMotion();};
   $('#stPace').onchange=e=>{studio.g.pace=e.target.value;studioMotion();};
-  $('#stClip').onchange=e=>studioClip(studio.model.anims[+e.target.value]);
-  $('#stLip').onchange=e=>{studio.g.lip=e.target.checked;};
-  $('#stFace').onchange=e=>{studio.g.expression=e.target.value;};
+  $('#stClip').onchange=e=>{const clip=studio.model.anims[+e.target.value];studioStop();studioClip(clip);};
+  $('#stGestureSelect').onchange=e=>selectGesture(e.target.value);
   $('#stPlay').onclick=async()=>{
     const s=studio;if(s.playedAt!=null){studioStop();return;}
     initAudio();
-    const g=s.g;
+    const g=s.g,rev=++s.audioRev;
     try{
       const buf=await decodeRef(g.snd);
-      if(studio!==s || s.g!==g) return;
+      if(studio!==s || s.g!==g || rev!==s.audioRev) return;
       const [a,b]=g.snd.trim||[0,buf.duration];
-      playLoop(buf,a,b);s.buf=buf;s.playedAt=actx.currentTime;
-      $('#stPlay').textContent='■ إيقاف الصوت';
-      $('#studioMsg').textContent=muted?'الصوت مكتوم في اللعبة.':'جارٍ تشغيل التسجيل.';
-    }catch{if(studio===s) $('#studioMsg').textContent='تعذّر فتح التسجيل.';}
+      const start=a>=0 && a<buf.duration?a:0, end=b>start && b<=buf.duration?b:buf.duration;
+      stopPreview();
+      const source=actx.createBufferSource();
+      source.buffer=buf;source.connect(master);
+      source.onended=()=>{
+        if(studio!==s || preview!==source) return;
+        studioStop();
+        $('#studioMsg').textContent='انتهت تجربة الحوار.';
+      };
+      s.playedAt=actx.currentTime;
+      const choice=selectedGesture(s);
+      if(s.model) s.dialogueAction=studioClip(choice?.clip || moveSet(s.model,'auto').idle?.getClip());
+      preview=source;source.start(s.playedAt,start,end-start);
+      $('#stPlay').textContent='■ إيقاف الحوار';
+      $('#studioMsg').textContent=muted?'الصوت مكتوم في اللعبة.':'جارٍ تشغيل الحوار · '+(choice?.label||'صوت فقط');
+    }catch{if(studio===s && rev===s.audioRev){studioStop();$('#studioMsg').textContent='تعذّر فتح التسجيل.';}}
   };
   for(const [id,key] of [['stPhoto','img'],['stFile','model'],['stSound','snd']]){
     $('#'+id).onchange=async e=>{
@@ -2390,8 +2433,8 @@ function setupStudio(){
         if(key==='snd'){
           const buf=await decodeRef(ref,f);if(studio!==s)return;
           ref.trim=G.autoTrim?detectTrim(buf):[0,buf.duration];
-          s.g.snd=ref;$('#stSoundName').textContent=f.name;$('#stPlay').disabled=false;
-          $('#studioMsg').textContent='اضغط تجربة الصوت لسماع التسجيل.';
+          s.g.snd=ref;$('#stSoundName').textContent=f.name;syncGestures(s);
+          $('#studioMsg').textContent='اضغط تجربة الحوار لسماع التسجيل.';
         }else{
           if(key==='img' && !await picOf(ref,null,1024,f)) throw Error();
           if(studio!==s)return;
@@ -3471,7 +3514,7 @@ function readRoomCfg(x) {   // also reads settings saved by the older version (o
   if (typeof x.cityVol === 'number') t.cityVol = x.cityVol;
   if (Array.isArray(x.more)) t.more = x.more.filter(q => q && q.h).slice(0, 5);
   if (typeof x.wallOff === 'number') t.wallOff = x.wallOff;
-  if (Array.isArray(x.guests)) { t.guests = x.guests.slice(0, MAXG).map(g => ({ character: g?.character, pace:g?.pace, expression:g?.expression, lip:g?.lip, origin: g?.origin, img: (g && g.img) || null, snd: (g && g.snd) || null, model: g && g.model === false ? false : (g && g.model && g.model.path !== 'guests/robot.glb' && g.model) || null, turn: (g && +g.turn) || 0, style: (g && g.style) || null, icon: !(g && g.icon === false) })); t.count = Math.max(1, Math.min(MAXG, +x.count || 1)); }
+  if (Array.isArray(x.guests)) { t.guests = x.guests.slice(0, MAXG).map(g => ({ character: g?.character, pace:g?.pace, gesture:g?.gesture, origin: g?.origin, img: (g && g.img) || null, snd: (g && g.snd) || null, model: g && g.model === false ? false : (g && g.model && g.model.path !== 'guests/robot.glb' && g.model) || null, turn: (g && +g.turn) || 0, style: (g && g.style) || null, icon: !(g && g.icon === false) })); t.count = Math.max(1, Math.min(MAXG, +x.count || 1)); }
   else if (x.guest || x.snd) t.guests = [{ img: x.guest || null, snd: x.snd || null }];
   while (t.guests.length < t.count) t.guests.push({ img: null, snd: null });
   return t;
@@ -3565,11 +3608,11 @@ let grabCanvas = null;
 let healthEvents = [], enemyEvents = [], voiceEvents=[];
 function replayEnemies(t) {
   for (const c of chasers) {
-    c.mouthTime=-1;
+    c.dialogueTime=-1;
     const voice=voiceEvents[c.idx];
-    if(voice && c.model?.faceKeys?.length) for(let i=voice.length-1;i>=0;i--){
+    if(voice && c.model && R[c.k].guests[c.j]?.gesture) for(let i=voice.length-1;i>=0;i--){
       if(voice[i][0]>t) continue;
-      if(voice[i][1]==='von') c.mouthTime=t-voice[i][0];
+      if(voice[i][1]==='von') c.dialogueTime=t-voice[i][0];
       break;
     }
     const events = enemyEvents[c.idx];
