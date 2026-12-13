@@ -376,6 +376,36 @@ body.studioOn #panel{visibility:hidden}
 @media(max-width:350px){#pwPanel .btn{font-size:12px}}
 @media (orientation:portrait){#studio{grid-template-columns:1fr;grid-template-rows:43% 57%}#studio .stage{grid-row:1}#studio .deskTools{grid-row:2}}
 </style>
+<style>
+#pairDlg{color:#fff;background:#14253b;border:1px solid #536985;border-radius:20px;padding:12px;width:min(94vw,480px);max-height:94vh;max-height:94dvh;overflow:auto;overscroll-behavior:contain}
+#pairDlg::backdrop{background:#010810e8}
+#pairDlg .row{justify-content:space-between;margin:4px 0}
+#pairDlg canvas{display:block;width:100%;margin:7px auto;border-radius:10px;background-color:#314261;background-image:linear-gradient(45deg,#ffffff0c 25%,transparent 25%,transparent 75%,#ffffff0c 75%),linear-gradient(45deg,#ffffff0c 25%,transparent 25%,transparent 75%,#ffffff0c 75%);background-size:18px 18px;background-position:0 0,9px 9px}
+#pairDlg #pairCanvas{touch-action:none;cursor:crosshair}
+#pairDlg .note{font-size:14px;color:#bed3e9}
+#pairDlg #pairNote{color:#ffdc94}
+#pairDlg .btn{font-size:14px;justify-content:center;line-height:1.2;padding:4px}
+#pairDlg footer{position:sticky;bottom:-12px;background:#14253b;padding:6px 0}
+.carryGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;text-align:center}
+#pairDlg [hidden]{display:none}
+#pairResult canvas{height:94px;object-fit:contain}
+#pairDlg input[type=range],#carryBox input{flex:1;min-width:0}
+#pairPick{margin-bottom:8px;color:#9cf4dc;border-color:#358571!important}
+#carryBox{padding:8px;margin-bottom:8px;border-radius:12px;background:#1a2e47}
+#carryBox .row{margin:4px 0}
+</style>
+<dialog id="pairDlg" dir="rtl" aria-labelledby="pairTitle">
+ <div class="row"><strong id="pairTitle">فصل الإكسسوار</strong><button class="btn" id="pairCancel">إلغاء</button></div>
+ <div class="note">الذهبي هو الإكسسوار. صحّح التحديد بإصبعك إذا لزم، واترك الأصابع للشخصية.</div>
+ <canvas id="pairCanvas"></canvas>
+ <div class="carryGrid"><button class="btn seg" id="pairAdd">أضف للتحديد</button><button class="btn seg" id="pairErase">امسح من التحديد</button>
+ <button class="btn" id="pairOther">الجهة الأخرى</button><button class="btn" id="pairReset">إعادة التحديد</button></div>
+ <label class="row">الفرشاة<input type="range" min="1" max="20" value="6" id="pairWidth"></label>
+ <div class="carryGrid" id="pairResult" hidden><div>الشخصية<canvas id="pairBody"></canvas></div><div>الإكسسوار<canvas id="pairObject"></canvas></div></div>
+ <label class="chk"><input type="checkbox" id="pairKeep">أضف الإكسسوار فقط إلى الشخصية الحالية</label>
+ <div id="pairNote" role="status" class="note"></div>
+ <footer class="carryGrid"><button class="btn" id="pairReview">معاينة الفصل</button><button class="btn pri" id="pairApply" disabled>تطبيق</button></footer>
+</dialog>
 <div id="studio" class="ui hidden" role="dialog" aria-modal="true" aria-label="استوديو الشخصيات">
  <div class="deskTools">
   <div class="barTop"><h3>استوديو الشخصيات</h3><button class="btn" id="stExit">رجوع</button></div>
@@ -399,6 +429,17 @@ body.studioOn #panel{visibility:hidden}
    </div>
    <div class="section" data-part="model">
     <div class="row"><label class="btn file">صورة<input id="stPhoto" type="file" accept="image/*"></label><label class="btn file">مجسّم GLB<input id="stFile" type="file" accept=".glb"></label></div>
+    <label class="btn file full" id="pairPick">شخصية مع إكسسوار من صورة واحدة<input id="pairFile" type="file" accept="image/*"></label>
+    <div id="carryBox" hidden>
+      <div class="row"><img id="carryThumb" width="48" height="48" style="object-fit:contain" alt=""><b id="carryInfo"></b><button id="carryRemove" class="btn">إزالة</button></div>
+      <div class="carryGrid">
+       <select id="carryHand" class="txt" aria-label="اليد"><option value="r">اليد اليمنى</option><option value="l">اليد اليسرى</option></select>
+       <select id="carryMotion" class="txt" aria-label="الحركة"><option value="still">مع اليد</option><option value="sway">تمايل</option><option value="twirl">دوران</option></select>
+      </div>
+      <label class="row">الحجم<input id="carrySize" min="4" max="65" type="range"></label>
+      <label class="row">الدوران<input id="carryAngle" min="-180" max="180" type="range"></label>
+      <div class="note" id="carryHint"></div>
+    </div>
     <button id="stMake" class="btn full">صنع مجسّم من الصورة</button>
     <p class="note" id="stModelNote"></p>
    </div>
@@ -669,6 +710,7 @@ for(let a of [-32,0,32])for(let b of [-48,-16,16,48]){
  return {scene,display,posts,sky}
 }
 
+import {separate,disposeCharm,loadCharm,drawCharm} from './player/accessory.js?v=1';
 import {clearPower,bindPower,animatePower,gear,effects,moves,tones} from './player/powers.js?v=1';
 import { createSkies } from './player/skies.js?v=all3';
 import { createObjects } from './player/objects.js';
@@ -1511,7 +1553,7 @@ function makeBot(k){
     shellGeometry.computeVertexNormals();
   }
   const bot=new THREE.InstancedMesh(shellGeometry,new THREE.MeshLambertMaterial({emissive:0x10131a}),44);
-  bot.userData.paint=[0x28cec1,0xf5a234,0x559cff,0xe47550,0x9b85ff][k%5];
+  bot.userData.glove={};bot.userData.paint=[0x28cec1,0xf5a234,0x559cff,0xe47550,0x9b85ff][k%5];
   bot.instanceMatrix.setUsage(THREE.DynamicDrawUsage);bot.frustumCulled=false;
   bot.name='Training partner';return bot;
 }
@@ -1557,6 +1599,7 @@ function poseBot(bot,t,active,down,taunt){
     part(ink,arm,.608+up,.025-reach/2,.095,.173,.09,-.26+stride*.27);
     part(light,arm,.565+up+raise/2,.104-reach,.106,.114,.19,-.37-raise*4);
     part(ink,arm,.606+up+raise,.181-reach,.121,.108,.105);
+    bot.userData.glove[s===-1?'r':'l']=count;
     part(accent,arm*.91,.669+up+raise,.211-reach,.146,.148,.154);
     part(accent,arm*.58,.64+up+raise,.227-reach,.065,.09,.073);
   }
@@ -1608,7 +1651,7 @@ function makeChaser(k, j) {
 function rebuildChasers() {   // one guest object per guest the settings ask for, in a fixed order (city, then place in line)
   for (const c of chasers) {
     if (c.bar) { world.remove(c.bar); c.bar.material.dispose(); }
-    releaseBot(c);clearPower(c);c.dead = true; c.tok++;
+    disposeCharm(c);releaseBot(c);clearPower(c);c.dead = true; c.tok++;
     if (c.voice) { try { if (c.voice.isPlaying) c.voice.stop(); } catch (e) {} try { c.voice.gain.disconnect(); } catch (e) {} }
     dropModel(c); world.remove(c.icon); c.icon.material.dispose(); world.remove(c.mesh); c.mesh.geometry.dispose(); if (c.mesh.material.map) c.mesh.material.map.dispose(); c.mesh.material.dispose();
   }
@@ -2049,6 +2092,10 @@ function applyFX(fade, scare, scareT, flash) {
 // ---------- guests chase you; doors stop them ----------
 function placeChasers(t, scare = 0) {
   for (const c of chasers) {
+    const acc=R[c.k].guests[c.j]?.accessory;
+    if(c.charm)c.charm.node.visible=false;
+    if(acc&&c.k===playerRoom)loadCharm(c,acc,world,picOf,guestGLTF);
+    else if(c.charm&&!acc)disposeCharm(c);
     drawCast(c,t,scare);
     const standIn=!c.model&&!c.custom&&(!RENDER||RT?.settings?.trainingBot);
     c.mesh.material.visible=!standIn;
@@ -2079,6 +2126,7 @@ function placeChasers(t, scare = 0) {
     if (down) {
       fall(c, G.size);if(standIn)c.mesh.position.y+=G.size*.123*Math.min(1,c.fallAge/.68);
     }else react(c, G.size);
+    if(c.charm&&c.k===playerRoom&&c.hp&&!scare)drawCharm(c,t,G.size);
     const show = c.active && !scare && (R[c.k].guests[c.j] || {}).icon !== false; c.icon.visible = show;   // 🔊 while the guest is shouting; gone at the catch
     if (show) {
       const lv = Math.min(1, voiceGain(Math.hypot(camera.position.x - c.pos.x, camera.position.z - c.pos.z)) / VVOL), map = ICONS[lv > 0.55 ? 2 : lv > 0.22 ? 1 : 0];
@@ -2397,6 +2445,7 @@ function showPunchHit(index, strength) {
   });
 }
 addEventListener('keydown', e => {
+  if($('#pairDlg').open)return;
   if(studio){if(e.code==='Escape')studioExit();return;}
   if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
   if (mapPause||picker.open) return;
@@ -2512,7 +2561,7 @@ function snapFrame(t) {   // [t, x, z, yaw, pitch, bob, room, fade, scare, scare
 function snapshotSettings() {
   return { trainingBot:true, reducedImpact: REDUCED, ...(cityGrid?{cityVersion:1,cities:{}}:{}), skies: skies.snapshot(), wallTrial: !!applyTrial, objects: objects.snapshot(), layout: 'grid', startRoomLook: START_ROOM_LOOK, size: G.size, names: names.slice(), showNames: G.showNames, dust: G.dust, relief: G.relief,
     rooms: R.map((x, k) => k === 0 ? null : { wall: x.wall, front: x.front, left: x.left, right: x.right, back: x.back, more: x.more, wallOff: x.wallOff, count: x.count, citySnd: x.citySnd, cityVol: x.cityVol,
-      guests: x.guests.slice(0, x.count).map((g, j) => ({ power:g.power, origin:g.origin, pace:g.pace, gesture:g.gesture, img: g.img, model: g.model === false ? false : g.model || null, turn: g.turn || 0, style: g.style || null, icon: g.icon !== false, snd: g.snd ? Object.assign({}, g.snd, { trim: ((chaserOf(k, j) || {}).trim || g.snd.trim || [0, 0]).map(r3) }) : null })) }) };
+      guests: x.guests.slice(0, x.count).map((g, j) => ({ accessory:g.accessory, power:g.power, origin:g.origin, pace:g.pace, gesture:g.gesture, img: g.img, model: g.model === false ? false : g.model || null, turn: g.turn || 0, style: g.style || null, icon: g.icon !== false, snd: g.snd ? Object.assign({}, g.snd, { trim: ((chaserOf(k, j) || {}).trim || g.snd.trim || [0, 0]).map(r3) }) : null })) }) };
 }
 let preparingTake=false;
 async function startRecording() {
@@ -2553,7 +2602,7 @@ function stopRecording() {
   const take = { v: 2, id, created: Date.now(), dur, fps: 30, startRoom: REC.startRoom, settings: REC.settings, frames: REC.frames, events: REC.events };
   const seenPowerRooms=new Set([take.startRoom,...take.frames.map(frame=>frame[6])]);
   take.settings.rooms.forEach((room,i)=>{
-    if(room&&!seenPowerRooms.has(i))for(const g of room.guests)delete g.power;
+    if(room&&!seenPowerRooms.has(i))for(const g of room.guests){delete g.power;delete g.accessory;}
   });
   if(take.settings.cityVersion===1){
     const visited=new Set([take.startRoom,...take.frames.map(frame=>frame[6])]);
@@ -2752,6 +2801,103 @@ async function manageCharacter(action,n,j,box) {
 }
 // The studio borrows the renderer, never the live guest's pose.
 let studio=null;
+const pendingPair=s=>JSON.stringify(s.g.accessory||null)!==s.initialAccessory||s.pairBodyChanged;
+function carryUI(s){
+  const a=s.g.accessory;
+  $('#carryBox').hidden=!a;
+  if(!a){$('#carryThumb').removeAttribute('src');return;}
+  $('#carryHand').value=a.hand;$('#carryMotion').value=a.motion;
+  $('#carrySize').value=Math.round(a.size*100);$('#carryAngle').value=a.angle;
+  $('#carryInfo').textContent=a.model?'إكسسوار 3D':'نسخة بارزة';
+  $('#carryHint').textContent=s.model||s.bot?'جرّب المشي من الحركات لرؤية الإكسسوار مع اليد.':'موضع تقريبي على الصورة. اضغط «صنع مجسّم» لربطه باليد.';
+  picOf(a.photo,null,384).then(pic=>{if(studio===s&&a===s.g.accessory&&pic)$('#carryThumb').src=pic.url;});
+  loadCharm(s,a,s.scene,picOf,guestGLTF);
+}
+function accessoryEditor(){
+  let editor,owner,result,stroke,erase=false,busy=false;
+  const dialog=$('#pairDlg'),field=$('#pairCanvas'),note=$('#pairNote'),keep=$('#pairKeep');
+  function preview(){
+    editor.preview(field);result=null;$('#pairResult').hidden=true;$('#pairApply').disabled=true;note.textContent='';
+  }
+  function tool(v){
+    erase=v;$('#pairAdd').setAttribute('aria-pressed',String(!v));$('#pairErase').setAttribute('aria-pressed',String(v));
+  }
+  $('#pairFile').onchange=async e=>{
+    const f=e.target.files[0],s=studio;e.target.value='';if(!s||!f)return;
+    const old=s.g;$('#stControls').disabled=true;
+    try{
+      const {c,url}=await imageCanvas(f,1280);URL.revokeObjectURL(url);
+      if(studio!==s||s.g!==old)return;
+      editor=separate(c);owner=s;
+      const scale=Math.min(1,600/Math.max(c.width,c.height));
+      field.width=Math.max(1,Math.round(c.width*scale));field.height=Math.max(1,Math.round(c.height*scale));
+      field.style.maxWidth=Math.floor(innerHeight*.36*c.width/c.height)+'px';
+      field.dataset.scale=c.width/field.width;
+      keep.checked=!!s.model;
+      tool(false);preview();dialog.showModal();dialog.scrollTop=0;
+    }catch(e){if(studio===s)$('#studioMsg').textContent='اختر صورة للجسم كاملًا والذراعان ممدودتان، بخلفية سادة أو شفافة.';}
+    finally{if(studio===s)$('#stControls').disabled=false;}
+  };
+  $('#pairAdd').onclick=()=>tool(false);$('#pairErase').onclick=()=>tool(true);
+  $('#pairReset').onclick=()=>{editor.reset();preview();};
+  $('#pairOther').onclick=()=>{editor.flip();preview();};
+  function brush(e){
+    if(!stroke||stroke.id!==e.pointerId||busy)return;
+    const box=field.getBoundingClientRect(),k=field.width*Number(field.dataset.scale)/box.width;
+    const x=(e.clientX-box.left)*k,y=(e.clientY-box.top)*k;
+    editor.paint(stroke.x??x,stroke.y??y,x,y,box.width*k*Number($('#pairWidth').value)/100,erase);
+    stroke.x=x;stroke.y=y;preview();
+  }
+  field.onpointerdown=e=>{field.setPointerCapture(e.pointerId);stroke={id:e.pointerId};brush(e);};
+  field.onpointermove=brush;field.onlostpointercapture=()=>stroke=null;
+  $('#pairReview').onclick=()=>{
+    try{
+      result=editor.split();
+      for(const [id,pic] of [['pairBody',result.person],['pairObject',result.photo]]){
+        const c=$('#'+id);c.width=pic.width;c.height=pic.height;c.getContext('2d').drawImage(pic,0,0);
+      }
+      $('#pairResult').hidden=false;$('#pairApply').disabled=false;
+      note.textContent='تأكّد من الفصل قبل التطبيق. لا تُرسل الصور من هنا.';
+      $('#pairResult').scrollIntoView({block:'center'});
+    }catch(e){note.textContent=e.message;}
+  };
+  $('#pairCancel').onclick=()=>dialog.close();
+  dialog.oncancel=e=>{if(busy)e.preventDefault();};
+  dialog.onclose=()=>{editor=result=owner=stroke=null;for(const c of dialog.querySelectorAll('canvas'))c.width=1;};
+  async function saveImage(c,name){
+    const b=await new Promise(r=>c.toBlob(r,'image/png'));if(!b)throw Error();
+    const ref=await storeMedia(b,name);
+    if(!await idb.get('m:'+ref.h))throw Error();
+    return ref;
+  }
+  $('#pairApply').onclick=async()=>{
+    if(!result||busy||studio!==owner)return;
+    const s=owner,r=result,only=keep.checked;
+    busy=true;dialog.querySelectorAll('button,input').forEach(b=>b.disabled=true);
+    try{
+      const photo=await saveImage(r.photo,'accessory.png');
+      const accessory={photo,hand:r.hand,anchor:r.anchor,size:r.size,angle:0,motion:'still',position:r.position};
+      const next={...s.g,accessory};
+      if(!only){next.img=await saveImage(r.person,'person.png');next.model=false;next.turn=0;}
+      if(studio!==s)return;
+      if(only){s.g=next;carryUI(s);}
+      else{await studioLoad(s,next);if(s.g!==next)throw Error();s.pairBodyChanged=true;}
+      dialog.close();$('#studioMsg').textContent='راجِع المعاينة ثم احفظ أو أرسل للمصنع.';
+    }catch{note.textContent='تعذّر الحفظ على الهاتف. تحقق من المساحة.';}
+    finally{busy=false;dialog.querySelectorAll('button,input').forEach(b=>b.disabled=false);}
+  };
+  for(const [id,key] of [['carrySize','size'],['carryAngle','angle'],['carryMotion','motion'],['carryHand','hand']]){
+    $('#'+id).oninput=e=>{
+      if(!studio?.g.accessory)return;
+      studio.g.accessory[key]=key==='size'?+e.target.value/100:key==='angle'?+e.target.value:e.target.value;
+    };
+  }
+  $('#carryRemove').onclick=()=>{
+    if(!confirm('إزالة الإكسسوار من هذه الشخصية؟'))return;
+    disposeCharm(studio);delete studio.g.accessory;carryUI(studio);
+  };
+}
+
 const studioBase=new THREE.Vector3();
 const defaultPower=()=>({item:'none',fx:'none',move:'arc',tone:'wind'});
 function powerLabel(p){
@@ -3018,7 +3164,7 @@ function releasePortrait(s){
   s.portrait=null;$('#stImage').hidden=false;
 }
 function releaseStudio(s){
-  releasePortrait(s);releaseBot(s);s.pivot.scale.setScalar(1);
+  disposeCharm(s);releasePortrait(s);releaseBot(s);s.pivot.scale.setScalar(1);
   if(!s.model) return;
   s.model.mixer.stopAllAction();
   s.model.mixer.uncacheRoot(s.root);
@@ -3028,7 +3174,7 @@ function releaseStudio(s){
 function studioExit(){
   const s=studio;
   if(!s || s.saving) return;
-  if(dirtyPower(s)&&!confirm('خروج دون حفظ تغييرات القدرة؟'))return;
+  if((dirtyPower(s)||pendingPair(s))&&!confirm('خروج دون حفظ التعديلات؟'))return;
   clearPower(s);studioStop(); releaseStudio(s);
   for(const mesh of s.platform){mesh.geometry.dispose();mesh.material.dispose();}
   studio=null;
@@ -3067,6 +3213,12 @@ function studioDraw(dt){
     s.pAge+=dt;
     studioBase.y=s.solo?-.15:0;
     animatePower(s,s.cam,studioBase,s.solo?1.8:2,s.pAge,REDUCED,true);
+  }
+  if(s.charm){
+    s.charmTime=(s.charmTime||0)+dt;
+    drawCharm(s,s.charmTime,2);
+    if(s.charm.missing)$('#carryHint').textContent='لم أجد عظمة اليد. جرّب مجسّمًا متحرّكًا من المصنع.';
+    if(s.charm.failed)$('#carryHint').textContent='تعذّر فتح صورة الإكسسوار.';
   }
   renderer.setViewport(rect.left,innerHeight-rect.bottom,rect.width,rect.height);
   try {renderer.render(s.scene,s.cam);} finally {renderer.setViewport(0,0,innerWidth,innerHeight);}
@@ -3112,7 +3264,7 @@ async function studioLoad(s,g){
       s.model={anims:gltf.animations,acts:new Set(),sets:{},mixer:new THREE.AnimationMixer(root)};
 
     }
-    studioOptions(s);powerUI(s);if(s.bot)$('#stModelNote').textContent='روبوت تدريب مؤقّت حتى تضيف صورتك أو مجسّمك.';
+    studioOptions(s);powerUI(s);carryUI(s);if(s.bot)$('#stModelNote').textContent='روبوت تدريب مؤقّت حتى تضيف صورتك أو مجسّمك.';
     if(root){
       const idle=moveSet(s.model,g.style||'auto').idle;
       studioClip(idle?.getClip() || gltf.animations[0]);
@@ -3135,7 +3287,7 @@ function openStudio(n,j,box){
   platform[0].position.y=-0.05; platform[1].rotation.x=-Math.PI/2;
   scene.add(pivot,light,rim,new THREE.HemisphereLight(0xfffaff,0x8999bd,1.7),...platform);
   const g=characterData(n,j);
-  const s=studio={n,j,box,scene,cam,pivot,platform,g,initialPower:JSON.stringify(g.power||null),angle:0,rev:0,audioRev:0,playedAt:null};
+  const s=studio={n,j,box,scene,cam,pivot,platform,g,initialAccessory:JSON.stringify(g.accessory||null),initialPower:JSON.stringify(g.power||null),angle:0,rev:0,audioRev:0,playedAt:null};
   document.body.classList.add('studioOn');$('#studio').classList.remove('hidden');
   $('#studio .deskTools').scrollTop=0;
   $('#stCaption').textContent=roomLabel(n)+' · الضيف '+(j+1);
@@ -3154,7 +3306,9 @@ async function studioSave(build=false){
   if(!c || cfg.build || B.job){$('#studioMsg').textContent='انتظر انتهاء المهمة الحالية.';return;}
   if(build){
     if(!GH.repo || !GH.token){$('#studioMsg').textContent='اربط GitHub في إعدادات اللعبة أولاً.';return;}
-    if(!confirm('تطبيق الإعدادات على الضيف وإرسال الصورة للمصنع؟ قد تستخدم الخدمات البديلة رصيداً.')) return;
+    if(!confirm(g.accessory?.photo&&!g.accessory.model?
+      'رفع صورتَي الشخصية والإكسسوار إلى مستودع GitHub وإرسالهما للمصنع؟ الصور متاحة للجميع إذا كان المستودع عامًا. قد يستهلك الجسم رصيدًا، ويستخدم الإكسسوار الخدمات المجانية فقط.':
+      'تطبيق الإعدادات على الضيف وإرسال الصورة للمصنع؟ قد تستخدم الخدمات البديلة رصيداً.')) return;
   }else{
     if(!name){$('#studioMsg').textContent='اكتب اسم الشخصية.';$('#stName').focus();return;}
     if(previous.some(x=>x.character===name) && !confirm('تحديث الشخصية المحفوظة «'+name+'»؟')) return;
@@ -3173,6 +3327,7 @@ async function studioSave(build=false){
   if(c.voice?.isPlaying) c.voice.stop();
   c.buf=null;c.trim=[0,0];c.pendingSnd=false;
   await Promise.all([loadChaserLook(c),loadChaserModel(c),loadChaserSound(c)]);
+  s.initialAccessory=JSON.stringify(g.accessory||null);s.pairBodyChanged=false;
   s.initialPower=JSON.stringify(g.power||null);
   clearPower(c);c.castAt=null;
   allRows(); s.saving=false;studioExit();
@@ -3181,7 +3336,7 @@ async function studioSave(build=false){
 }
 let studioReturn=null;
 function setupStudio(){
-  setupPowers();
+  setupPowers();accessoryEditor();
   const stage=$('#stStage');
   let drag=null;
   stage.onpointerdown=e=>{
@@ -3199,10 +3354,10 @@ function setupStudio(){
   $('#stSpin').onclick=()=>{studio.spin=!studio.spin;$('#stSpin').textContent=studio.spin?'إيقاف الدوران':'دوران تلقائي';};
   $('#stLibrary').onchange=async e=>{
     const s=studio, selected=cfg.characters.find(p=>p.character===e.target.value);
-    if(dirtyPower(s)&&!confirm('تبديل الشخصية دون حفظ تعديلات القدرة؟')){e.target.value=s.selectedKey||'';return;}
+    if((dirtyPower(s)||pendingPair(s))&&!confirm('تبديل الشخصية دون حفظ التعديلات؟')){e.target.value=s.selectedKey||'';return;}
     const g=selected?copyGuest(selected):characterData(s.n,s.j);
     await studioLoad(s,g);
-    if(studio===s && s.g===g){s.selectedKey=e.target.value;s.initialPower=JSON.stringify(g.power||null);powerUI(s);}
+    if(studio===s && s.g===g){s.selectedKey=e.target.value;s.pairBodyChanged=false;s.initialAccessory=JSON.stringify(g.accessory||null);s.initialPower=JSON.stringify(g.power||null);powerUI(s);}
     if(studio===s && s.g===g) $('#stName').value=g.character || roomLabel(s.n)+' '+(s.j+1);
   };
   for(const b of document.querySelectorAll('#studio [data-tab]')) b.onclick=()=>studioMode(b.dataset.tab);
@@ -3778,7 +3933,7 @@ $('#ghSave').addEventListener('click', async () => {
 });
 function takeRefs(S) {
   const refs = new Map(), addRef = ref => { if (ref && ref.h) refs.set(ref.h, ref); };
-  for (const s of S.rooms) if (s) { [s.wall, s.front, s.left, s.right, s.back, s.citySnd, ...(s.more || [])].forEach(addRef); for (const g of s.guests || []) { addRef(g.power?.photo); addRef(g.img); addRef(g.snd); addRef(g.model || null); } }
+  for (const s of S.rooms) if (s) { [s.wall, s.front, s.left, s.right, s.back, s.citySnd, ...(s.more || [])].forEach(addRef); for (const g of s.guests || []) { addRef(g.accessory?.photo);addRef(g.accessory?.model);addRef(g.power?.photo); addRef(g.img); addRef(g.snd); addRef(g.model || null); } }
   Object.values(S.skies || {}).forEach(addRef);
   if(S.cityVersion===1)for(const city of Object.values(S.cities||{}))for(const field of cityFields)addRef(city[field]);
   for (const list of S.objects || []) for (const item of list) addRef(item.model);
@@ -3832,6 +3987,8 @@ function createJobManager() {
       job.kind==='object' ? ['obj-'+job.object.h] : buildItems(job.k).map(it=>it.key));
     if(items.some(it=>!it || !keys.includes(it.key)) || new Set(items.map(it=>it.key)).size!==items.length)
       throw Error('نتيجة المصنع لا تطابق الطلب.');
+    if(job.kind==='guest'&&keys.length===2&&('obj-'+R[job.k].guests[job.j]?.accessory?.photo?.h!==keys[1]||items[0]?.key!==keys[0]))
+      throw Error('تغيّر الإكسسوار أو ترتيب النتيجة. لم نبدّل الشخصية.');
     if(job.kind==='guest' && guestItem(job.k,job.j)?.key!==keys[0])
       throw Error('تغيّرت صورة الضيف. احتفظنا بالشخصية الحالية.');
   }
@@ -4024,6 +4181,10 @@ async function startBuild(k, j = null, object = null) {
   if(cfg.build){toast('هناك مهمة محفوظة بانتظار الاستئناف.',3000);resumeSaved();return;}
   if (!GH.repo || !GH.token) { toast('اربط GitHub أولًا في «التصوير والفيديوهات»: المصنع يعمل هناك.', 3500); return; }
   const guest = j !== null, gi = guest ? guestItem(k, j) : null, items = object ? [{ key: 'obj-' + object.h, ref: object }] : guest ? (gi ? [gi] : []) : buildItems(k);
+  if(guest&&gi){
+    const a=R[k].guests[j].accessory;
+    if(a?.photo&&!a.model)items.push({key:'obj-'+a.photo.h,ref:a.photo});
+  }
   if (!items.length) { toast(guest ? 'اختر صورة للضيف أولًا: الجسم كاملًا، والخلفية سادة.' : `اختر صورة لـ${names[k]} أولًا.`, 3500); return; }
   B.job = { id: `${Date.now().toString(36)}-${k}${guest ? '-g' + j : ''}`, kind: object ? 'object' : guest ? 'guest' : 'walls', object, k, j, t0: Date.now(), sha: '', runId: 0, phase: 'send' }; B.actions = true;
   const job=B.job;
@@ -4059,6 +4220,7 @@ async function submitBuild(job,items,recovering) {
         saveCfg(); bui.cancel.classList.remove('hidden'); setStage(0); pollBuild(); return;
       }
       if(prior.status!==404) throw Error(ghError(prior.status));
+      if(guest&&job.expected.length===2&&'obj-'+R[k].guests[j]?.accessory?.photo?.h!==job.expected[1])return buildFailed('تغيّر الإكسسوار قبل الإرسال.');
       if(guest && guestItem(k,j)?.key!==job.expected[0]) return buildFailed('تغيّرت صورة الضيف قبل الإرسال.');
     }
     const list = [];
@@ -4068,7 +4230,7 @@ async function submitBuild(job,items,recovering) {
       if (!(await ghExists(path))) { const blob = await idb.get('m:' + it.ref.h); if (!blob) throw new Error('لم أجد إحدى صور المدينة في الهاتف. اخترها من جديد.'); await ghPut(path, blob, 'media ' + it.ref.h); }
       list.push({ key: it.key, src: path });
     }
-    const body = JSON.stringify({ id: B.job.id, kind: object ? 'guest' : B.job.kind, staticObject: !!object, city: k, guest: j, reuse: true, items: list });   // a guest already made is only rigged again: no new credits
+    const body = JSON.stringify({ id: B.job.id, kind: object ? 'guest' : B.job.kind, staticObject: !!object, separateAccessory:guest&&items.length===2, city: k, guest: j, reuse: true, items: list });   // a guest already made is only rigged again: no new credits
     const r = await ghFetch(`/contents/factory/jobs/${B.job.id}.json`, { method: 'PUT', body: JSON.stringify({ message: 'build ' + B.job.kind + ' ' + B.job.id, content: btoa(body) }) });
     if (!r.ok) throw new Error(ghError(r.status));
     B.job.sha = (await r.json()).commit.sha; B.job.t0=Date.now(); B.job.phase = 'wait'; cfg.build = B.job; saveCfg();
@@ -4165,6 +4327,19 @@ async function finishBuild(conclusion, done) {
       if(!g || !c || !await idb.get('m:'+ref.h)) throw Error('تعذّر حفظ المجسّم على الهاتف.');
       await guestGLTF(ref);
       jobsManager.verify(j,done.items);
+      let accessoryModel;
+      const second=done.items[1];
+      if(it.rigged&&j.expected?.length===2&&second?.ok&&second.key===j.expected[1]){
+        try{
+          const rr=await ghFetch('/contents/guests3d/'+second.key+'.glb',{accept:'application/vnd.github.raw'});
+          if(!rr.ok)throw Error();
+          const data=await rr.blob(),m=await storeMedia(data.slice(0,data.size,'model/gltf-binary'),'accessory.glb');
+          if(!data.size||!await idb.get('m:'+m.h))throw Error();
+          await guestGLTF(m);accessoryModel=m;
+        }catch{ /* Keep the local relief when the second model is unavailable. */ }
+      }
+      if(j!==B.job||j.phase!=='wait'||R[j.k].guests[j.j]!==g)return;
+      jobsManager.verify(j,done.items);
       const old=g.model, turn=g.turn;
       g.model=ref; g.turn=0;
       await loadChaserModel(c);
@@ -4172,7 +4347,16 @@ async function finishBuild(conclusion, done) {
         g.model=old; g.turn=turn; await loadChaserModel(c);
         throw Error('تعذّر عرض المجسّم. استعدنا الشخصية السابقة.');
       }
-      saveCfg(); rowUI(j.k);
+      if(accessoryModel)g.accessory={...g.accessory,model:accessoryModel};
+      if(g.accessory&&g.character){
+        const original=cfg.characters.find(x=>x.character===g.character);
+        if(original?.img?.h===g.img?.h&&original?.accessory?.photo?.h===g.accessory.photo.h){
+          cfg.characters=cfg.characters.map(x=>x===original?{...x,model:ref,turn:0,accessory:copyGuest(g.accessory)}:x);
+        }
+      }
+      if(!await saveCfg())throw Error('تعذّر حفظ النتيجة على الهاتف.');
+      rowUI(j.k);
+      if(g.accessory&&it.rigged)return buildEnd('done',g.accessory.model?'تم تجهيز الشخصية والإكسسوار كمجسّمين منفصلين. راجع اليد في الاستوديو.':'اكتملت الشخصية. تعذّر مجسّم الإكسسوار، فاحتفظنا بالنسخة البارزة.');
       return buildEnd('done', it.rigged ? `✓ جاهز! الضيف ${j.j + 1} في ${names[j.k]} صار ثلاثي الأبعاد ويمشي. غيّر «حركته» من إعداداته (زومبي، جري، رقص…).` : `✓ جاهز! الضيف ${j.j + 1} في ${names[j.k]} صار ثلاثي الأبعاد، لكن العظام لم تنجح فبقي تمثالًا. إذا كان يمشي إلى الخلف، اضغط «أدِره».`);
     }
     setStage(4, 'ينزّل الجدران إلى الهاتف…');
@@ -4514,7 +4698,7 @@ function readRoomCfg(x) {   // also reads settings saved by the older version (o
   if (typeof x.cityVol === 'number') t.cityVol = x.cityVol;
   if (Array.isArray(x.more)) t.more = x.more.filter(q => q && q.h).slice(0, 5);
   if (typeof x.wallOff === 'number') t.wallOff = x.wallOff;
-  if (Array.isArray(x.guests)) { t.guests = x.guests.slice(0, MAXG).map(g => ({ power:g?.power, character: g?.character, pace:g?.pace, gesture:g?.gesture, origin: g?.origin, img: (g && g.img) || null, snd: (g && g.snd) || null, model: g && g.model === false ? false : (g && g.model && g.model.path !== 'guests/robot.glb' && g.model) || null, turn: (g && +g.turn) || 0, style: (g && g.style) || null, icon: !(g && g.icon === false) })); t.count = Math.max(1, Math.min(MAXG, +x.count || 1)); }
+  if (Array.isArray(x.guests)) { t.guests = x.guests.slice(0, MAXG).map(g => ({ accessory:g?.accessory, power:g?.power, character: g?.character, pace:g?.pace, gesture:g?.gesture, origin: g?.origin, img: (g && g.img) || null, snd: (g && g.snd) || null, model: g && g.model === false ? false : (g && g.model && g.model.path !== 'guests/robot.glb' && g.model) || null, turn: (g && +g.turn) || 0, style: (g && g.style) || null, icon: !(g && g.icon === false) })); t.count = Math.max(1, Math.min(MAXG, +x.count || 1)); }
   else if (x.guest || x.snd) t.guests = [{ img: x.guest || null, snd: x.snd || null }];
   while (t.guests.length < t.count) t.guests.push({ img: null, snd: null });
   return t;
@@ -4687,6 +4871,7 @@ if (RENDER) window.__render = {
     redrawNames(); rebuildChasers();
     castTrack=[];
     for(const [at,type,i] of take.events)if(type==='cast'&&Number.isInteger(i)&&chasers[i]) (castTrack[i]??=[]).push(at);
+    await Promise.all(chasers.map(c=>loadCharm(c,R[c.k].guests[c.j]?.accessory,world,picOf,guestGLTF)));
     await Promise.all(chasers.map(c=>bindPower(c,R[c.k].guests[c.j]?.power,world,picOf)));
     for (let k = 1; k <= N; k++) await loadWalls(k);
     await loadAllChasers();
