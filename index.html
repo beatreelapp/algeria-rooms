@@ -1201,17 +1201,46 @@ const correctedGuestModels = {
   '06935c3a857fea49ab64f6cd': 'guests3d/05f12a45b18e0ceaa8059ba9.glb?v=hands',
   '30d5db90eb2bac07038a816a': 'guests3d/4f427f44573963f12f8e138e.glb?v=hands',
 };
+// Resize only decoded guest color maps before GPU upload. Keep stored GLBs intact.
+function fitGuestTextures(gltf){
+  if(RENDER || params.has('fullModels') || !matchMedia('(pointer: coarse)').matches) return gltf;
+  const resized=new Map();
+  gltf.scene.traverse(obj=>{
+    if(!obj.isMesh) return;
+    for(const material of Array.isArray(obj.material)?obj.material:[obj.material]){
+      const map=material?.map, image=map?.image;
+      if(!image || map.isCompressedTexture || map.isDataTexture || map.mipmaps?.length) continue;
+      const scale=1024/Math.max(image.width,image.height);
+      if(!(scale>0 && scale<1)) continue;
+      try{
+        if(!resized.has(image)){
+          const canvas=document.createElement('canvas');
+          canvas.width=Math.max(1,Math.round(image.width*scale));
+          canvas.height=Math.max(1,Math.round(image.height*scale));
+          const ctx=canvas.getContext('2d');
+          if(!ctx) continue;
+          ctx.imageSmoothingQuality='high';
+          ctx.drawImage(image,0,0,canvas.width,canvas.height);
+          resized.set(image,new THREE.Source(canvas));
+        }
+        map.source=resized.get(image);
+        map.needsUpdate=true;
+      }catch{ /* Keep the original texture if this browser cannot resize it. */ }
+    }
+  });
+  return gltf;
+}
 function guestGLTF(ref) {
   return cached(modelCache, ref.h || ref.path, async () => {
     const [{ GLTFLoader }] = await loadGltfKit(), loader = new GLTFLoader();
-    if (ref.path) return loader.loadAsync(ref.path);
+    if (ref.path) return loader.loadAsync(ref.path).then(fitGuestTextures);
     // Refresh only the two older downloads, retaining offline playback.
     const updated = correctedGuestModels[ref.h];
     if (updated) {
-      try { return await loader.loadAsync(updated); } catch { /* use the saved copy below */ }
+      try { return await loader.loadAsync(updated).then(fitGuestTextures); } catch { /* use the saved copy below */ }
     }
     const b = await getMedia(ref); if (!b) throw new Error('missing');
-    return loader.parseAsync(await b.arrayBuffer(), '');
+    return loader.parseAsync(await b.arrayBuffer(), '').then(fitGuestTextures);
   });
 }
 const SHADOW = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(0,0,0,.55)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
