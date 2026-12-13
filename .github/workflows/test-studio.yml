@@ -32,7 +32,7 @@ jobs:
           const page=await browser.newPage({viewport:{width:800,height:390},hasTouch:true});
           const errors=[];
           page.on('pageerror',e=>{if(!errors.length)console.log(e.stack);errors.push(e.message)});
-          await page.route('https://cdn.jsdelivr.net/npm/three@0.170.0/**',route=>route.fulfill({path:'node_modules/three/'+route.request().url.split('0.170.0/')[1],headers:{'Access-Control-Allow-Origin':'*'},contentType:'text/javascript'}));
+          await page.route('https://cdn.jsdelivr.net/npm/three@0.170.0/**',route=>route.fulfill({path:'node_modules/three/'+route.request().url().split('0.170.0/')[1],headers:{'Access-Control-Allow-Origin':'*'},contentType:'text/javascript'}));
           page.setDefaultTimeout(45000);
           try{
           await page.goto('http://127.0.0.1:8181',{waitUntil:'domcontentloaded'});
@@ -43,8 +43,8 @@ jobs:
           const open=()=>page.click('.rm[data-n="3"] [data-a="studio"]');
           await open();
           await page.waitForFunction(()=>!document.querySelector('#stSpin').disabled);
-          console.log('clips',await page.locator('#stClip option').count());
-          await page.click('#stSpin'); await page.click('#stZoom');
+          console.log('morph support',await page.evaluate(()=>[!stLip.disabled,!stFace.disabled]));console.log('clips',await page.locator('#stClip option').count());
+          await page.mouse.move(360,120);await page.mouse.down();await page.mouse.move(440,120);await page.mouse.up();await page.click('#stSpin'); await page.click('#stZoom');
           await page.click('[data-tab="motion"]');await page.selectOption('#stWalk','run');
           await page.click('[data-tab="face"]');
           console.log('gestures',await page.locator('#stGestures button').count());

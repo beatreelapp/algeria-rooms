@@ -2320,6 +2320,7 @@ async function studioSave(build=false){
   }
   s.saving=true; $('#stControls').disabled=true;studioStop();
   const next=copyGuest({...g,character:name});
+  if(build && !next.model && c.model){next.model=old.model ?? DEFAULT_MODELS[n]?.[j];next.turn=old.turn||0;}
   try {
     R[n].guests[j]=next;
     if(!build) cfg.characters=[...previous.filter(x=>x.character!==name),copyGuest(next)];
@@ -2332,7 +2333,7 @@ async function studioSave(build=false){
   c.buf=null;c.trim=[0,0];c.pendingSnd=false;
   await Promise.all([loadChaserLook(c),loadChaserModel(c),loadChaserSound(c)]);
   allRows(); s.saving=false;studioExit();
-  if(build) {studioReturn={n,j};startBuild(n,j);}
+  if(build) {studioReturn={n,j};startBuild(n,j);if(!B.job)studioReturn=null;}
   else s.box.querySelector('.characterNote').textContent='تم حفظ الشخصية وتطبيقها على هذا الضيف.';
 }
 let studioReturn=null;
@@ -3282,6 +3283,8 @@ function buildFailed(msg) { buildEnd('bad', 'لم يكتمل البناء: ' + m
 function buildEnd(kind, msg) {
   clearTimeout(B.timer); clearInterval(B.tick); cfg.build = null; saveCfg(); recoveryNote();
   if (!B.job) return; B.job.phase = kind;
+  if(studioReturn && B.job.kind==='guest') bui.close.textContent='العودة للاستوديو';
+  else bui.close.textContent='إغلاق';
   if(B.job.providerReport) msg+=' · '+B.job.providerReport;
   monitor.build(B.job,kind,msg);
   bui.box.classList.add(kind); bui.step.textContent = msg; bui.hint.hidden = true;
