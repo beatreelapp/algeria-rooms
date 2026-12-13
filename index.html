@@ -41,22 +41,49 @@ h1{font-size:clamp(46px,12vw,72px)}h2{font-size:clamp(34px,9vw,50px)}
 .tag{font-size:14px;color:var(--mute);margin:12px 0 0}
 .stat{font-size:18px;margin:0 0 18px}.stat b{color:var(--lamp)}
 </style>
-<div id="menu" class="ov ui">
-  <div class="card">
-    <h1>غرف الجزائر</h1>
-    <p class="sub">عشر مدن متصلة، وضيوف لا يحبون الزوار.</p>
-    <div class="rules">
-      <p>افتح الباب وادخل المدينة… <b>ضيوفها سيطاردونك</b>.</p>
-      <p>عندما تتيه، افتح الخريطة لتعرف مكانك وتجد طريقك إلى الصحراء.</p>
-      <p>اضغط «سجّل» حين تكون جاهزًا، والخادم يصنع لك فيديو عموديًا نظيفًا.</p>
-    </div>
-    <p class="ctl touch">إصبع في دائرة المشي للركض، وإصبع في الجهة الأخرى للنظر. الأبواب تنفتح وحدها حين تقترب منها.</p>
-    <p class="ctl desk">الأسهم أو W A S D للركض، واسحب بالفأرة للنظر. الأبواب تنفتح وحدها حين تقترب منها.</p>
-    <div class="btns"><button id="go" class="go" disabled>جارٍ التحميل…</button><button id="cust" class="go sec">المدن والضيوف والتصوير</button></div>
-    <p class="tag" id="hint">لكل مدينة صورة تغطي جدرانها، ومن ضيف إلى خمسة ضيوف، لكل ضيف صورته وصوته.</p>
-  </div>
+<style>
+#menu{background:#071731;align-items:center;justify-items:start;padding:40px 4vw 0;overflow:auto}
+#menu:before{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(to right,transparent 42%,#071731 57%),url(menu.webp) left top/100% 100% no-repeat}
+#menu button{position:relative;cursor:pointer;color:white;border:1px solid #ffffff36;box-shadow:0 6px 16px #01081766,inset 0 1px 2px #ffffff38;background:linear-gradient(155deg,#416793,#1e365d);border-radius:clamp(12px,2vw,26px);display:flex;align-items:center;justify-content:center;gap:.45em;font:700 clamp(17px,3.2vw,48px)/1.25 Tajawal,system-ui,sans-serif;min-height:44px;padding:4px}
+#menu button:active{transform:scale(.97)}
+#menu button:disabled{opacity:.68}
+#menu svg{width:1.28em;height:1.28em;flex:none;fill:currentColor}
+#menu #cust{position:absolute;top:max(4px,env(safe-area-inset-top));right:3.5vw;background:none;border:none;box-shadow:none;min-width:44px}
+#homeGrid{width:39vw;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(2,minmax(52px,17vh)) minmax(68px,21vh);gap:2.4vh 1.2vw}
+#menu #go,#menu #cast{grid-column:span 2}
+#menu #go{background:linear-gradient(#08a565,#00623c);font-size:clamp(20px,4vw,60px)}
+#go:before{content:"";border-block:.4em solid transparent;border-left:.65em solid white}
+#menu #cast{background:linear-gradient(#fffefa,#f6f1e4);color:#071731}
+#menu .tile{flex-direction:column;gap:.13em}
+#menu .tile svg{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round}
+@media(min-aspect-ratio:2/1){#menu:before{background-size:100% 100%,100% auto}}
+@media(max-aspect-ratio:6/5){
+ #menu{align-items:end;justify-items:center;padding:0 5vw max(4vh,env(safe-area-inset-bottom))}
+ #menu:before{background:linear-gradient(transparent 33%,#071731 58%),url(menu.webp) left top/auto 60% no-repeat;width:min(100%,60vh);mask-image:linear-gradient(to right,black 83%,transparent);-webkit-mask-image:linear-gradient(to right,black 83%,transparent)}
+ #homeGrid{width:min(90vw,540px);grid-template-rows:repeat(2,minmax(54px,11vh)) minmax(68px,13vh);gap:1.5vh}
+ #menu button{font-size:clamp(20px,6vw,32px)}
+ #menu #go{font-size:clamp(24px,7vw,38px)}
+}
+#panel{background:#101f36;--lamp:#83e7c2;--mute:#bdccdf;padding-top:0}
+#panel [hidden]{display:none!important}
+#panel .panelHead{position:sticky;top:0;z-index:3;display:flex;align-items:center;justify-content:space-between;background:#101f36;padding:10px 0;border-bottom:1px solid #ffffff30}
+#panel .panelHead h3{margin:0;font-size:24px}
+#panel summary{cursor:pointer;padding:12px 0}
+#castList{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;padding-block:12px}
+#castList button{gap:12px;text-align:right;min-height:66px;overflow-wrap:anywhere}
+#castList button:after{content:"‹";margin-inline-start:auto;font-size:26px;color:var(--lamp)}
+#castList small{display:block;color:var(--mute)}
+#panel .btn.pri{color:#082b23}
+</style>
+<div id="menu" class="ov ui" aria-label="غرف الجزائر">
+ <button id="cust" aria-label="الإعدادات"><svg viewBox="0 0 24 24"><path fill-rule="evenodd" d="M10 1h4l.7 3 2 .9 2.8-1.5 2.5 3-1.7 2.5.7 2 3 .6v3l-3 .7-.9 2 1.4 2.5-3 2.4-2.6-1.6-2 .6-.5 2.8H10l-.7-3-2-.9-2.7 1.4-2.4-3 1.6-2.6-.8-2-3-.6V10l3-.8.9-2-1.3-2.5 3-2.2L8 4l1.5-.5zM16 12a4 4 0 1 0-8 0 4 4 0 1 0 8 0"/></svg></button>
+ <div id="homeGrid">
+  <button id="go" disabled>جارٍ التحميل…</button>
+  <button id="cast"><svg viewBox="0 0 28 24"><circle cx="10" cy="7" r="5"/><circle cx="21" cy="8" r="4"/><path d="M1 22a9 9 0 0 1 18 0zm20 0q0-5-3-8 9-2 10 8z"/></svg>مستودع الشخصيات</button>
+  <button id="roomsHome" class="tile"><svg viewBox="0 0 24 24"><path d="M2 6.5 12 1l10 5.5v11L12 23 2 17.5zM2 6.5 12 12l10-5.5M12 12v11"/></svg>الغرف</button>
+  <button id="films" class="tile"><svg viewBox="0 0 24 24"><path d="M2 10h20v12H2zM2 10 1 6l20-5 1 4zM7 5l4 3m2-5 4 3M2 14h20M6 10l3 4m4-4 3 4"/></svg>التصوير</button>
+ </div>
 </div>
-
 <div id="win" class="ov ui hidden">
   <div class="card">
     <h2>وصلت إلى الصحراء</h2>
@@ -139,7 +166,7 @@ body.video #trial{visibility:hidden}
 @media(max-width:480px){#trial{top:calc(111px + env(safe-area-inset-top))}}
 </style>
 <div id="trial" class="ui hidden"><button id="modern" aria-pressed="true">الجديد</button><button id="legacy" aria-pressed="false">القديم</button><label for="power">البروز</label><input id="power" type="range" min="0" max="1.5" step=".05" value="1.2"></div>
-<div id="hud" class="ui hidden"><span id="roomTag">البداية</span><span id="recTag" class="hidden">● 0:00</span><button id="bMap" aria-haspopup="dialog" aria-controls="roomMap">الخريطة</button><button id="bRec">● سجّل</button><button id="bPause">إيقاف</button><button id="bSnd">صوت</button><button id="bCust">إعدادات</button></div>
+<div id="hud" class="ui hidden"><span id="roomTag">البداية</span><span id="recTag" class="hidden">● 0:00</span><button id="bMap" aria-haspopup="dialog" aria-controls="roomMap">الخريطة</button><button id="bRec">● سجّل</button><button id="bPause">إيقاف</button><button id="bCust">إعدادات</button></div>
 <canvas id="healthBar" class="hidden" width="300" height="40" role="meter" aria-label="الصحة" aria-valuemin="0" aria-valuemax="100"></canvas>
 <dialog id="roomMap" aria-labelledby="mapTitle">
   <header><h2 id="mapTitle">خريطة الغرف</h2><button id="bMapClose" class="btn" autofocus>إغلاق</button></header>
@@ -313,7 +340,23 @@ body.studioOn #panel{visibility:hidden}
  </div>
 </div>
 <div id="panel" class="sheet ui hidden" role="dialog" aria-label="الإعدادات">
-  <h3>المدن والضيوف والتصوير</h3>
+  <div class="panelHead"><h3 id="pageTitle"></h3><button class="btn" id="panelDone">رجوع</button></div>
+  <section id="people" hidden><p>اختر الشخصية لفتح الاستوديو وتعديلها في غرفتها.</p><div id="castList"></div></section>
+  <section id="settingsPage">
+  <div class="row">صوت اللعبة <button class="btn" id="bSnd">صوت</button></div>
+  <details><summary>طريقة اللعب</summary>    <div class="rules">
+      <p>افتح الباب وادخل المدينة… <b>ضيوفها سيطاردونك</b>.</p>
+      <p>عندما تتيه، افتح الخريطة لتعرف مكانك وتجد طريقك إلى الصحراء.</p>
+      <p>اضغط «سجّل» حين تكون جاهزًا، والخادم يصنع لك فيديو عموديًا نظيفًا.</p>
+    </div>
+    <p class="ctl touch">إصبع في دائرة المشي للركض، وإصبع في الجهة الأخرى للنظر. الأبواب تنفتح وحدها حين تقترب منها.</p>
+    <p class="ctl desk">الأسهم أو W A S D للركض، واسحب بالفأرة للنظر. الأبواب تنفتح وحدها حين تقترب منها.</p>
+    <p class="tag" id="hint">لكل مدينة صورة تغطي جدرانها، ومن ضيف إلى خمسة ضيوف، لكل ضيف صورته وصوته.</p></details>
+  <details id="connection"><summary>اتصال GitHub</summary>    <p class="note bad" id="ghWhere" hidden>هذا الرابط للتجربة فقط: التسجيل والإرسال يعملان من رابط GitHub: </p>
+    <div class="row"><input id="ghRepo" class="txt" dir="ltr" placeholder="اسم المستودع مثل: beatreelapp/algeria-rooms" aria-label="مستودع GitHub"></div>
+    <div class="row"><input id="ghToken" class="txt" dir="ltr" type="password" autocomplete="off" placeholder="رمز GitHub (يُحفظ في هذا الجهاز فقط)" aria-label="رمز GitHub"></div>
+    <div class="row"><button class="btn pri" id="ghSave">احفظ واختبر الاتصال</button><span id="ghStatus" class="note"></span></div>
+</details>
   <details id="jobMonitor">
     <summary>مراقبة الخوادم <span id="jobState" role="status"></span></summary>
     <div class="note">آخر نتائج مهام اللعبة والاتصال</div>
@@ -327,35 +370,33 @@ body.studioOn #panel{visibility:hidden}
     <p class="note">نجرّب TRELLIS أولاً للشخصيات والأغراض، ثم الخدمات التي تستخدم الرصيد. الفحص لا يولّد مجسّمات ولا يشغّل Kaggle.</p>
     <div class="row"><button id="jobLink" class="btn">إعدادات الاتصال</button><button id="jobTakes" class="btn" hidden>متابعة اللقطات وإعادة الإرسال</button></div>
   </details>
+  </section><section id="roomsPage">
   <div class="sec" id="allSkies">
     <h4>سماء اللعبة 360° (باستثناء الغرفة الوسطى)</h4>
     <div class="row"><label class="btn pri file">تغيير السماء لكل الغرف<input type="file" accept="image/*"></label><button class="btn">الزرقاء للكل</button></div>
     <div class="note" role="status">تحتفظ الغرفة الوسطى بسقفها وإضاءتها.</div>
   </div>
-  <p class="note">لكل مدينة: صورة تغطي جدرانها الأربعة (أفقية بنسبة 3:2 مثل صور ChatGPT)، ومن ضيف إلى خمسة ضيوف. لكل ضيف صورة (PNG بلا خلفية) وصوت يُعاد كلما انتهى أثناء المطاردة.</p>
+  <details><summary>رفع ملفات عدة مدن دفعة واحدة</summary><p class="note">لكل مدينة: صورة تغطي جدرانها الأربعة (أفقية بنسبة 3:2 مثل صور ChatGPT)، ومن ضيف إلى خمسة ضيوف. لكل ضيف صورة (PNG بلا خلفية) وصوت يُعاد كلما انتهى أثناء المطاردة.</p>
   <div class="row">
     <label class="btn pri file">صور الحيطان دفعة واحدة<input id="bulkWall" type="file" accept="image/*" multiple></label>
     <label class="btn file">صور الضيوف دفعة واحدة<input id="bulkImg" type="file" accept="image/*" multiple></label>
     <label class="btn file">الأصوات دفعة واحدة<input id="bulkSnd" type="file" accept="audio/*,.mp3" multiple></label>
   </div>
   <p class="note">الملفات توزَّع بترتيب أسمائها على المدن من 1 إلى 10 (والضيوف والأصوات على الضيف الأول). سمِّها 1، 2، 3… ليكون الترتيب كما تريد.</p>
-  <div id="roomsList"></div>
+  </details><div id="roomsList"></div>
   <div id="extraObjectRooms"></div>
-  <div class="sec">
-    <h4>التصوير والفيديوهات</h4>
+  </section><section id="filmPage">
+    <button class="btn pri" id="shoot">دخول اللعبة للتسجيل</button>
+    <button class="btn" id="connectFilm">إعدادات الاتصال</button>
     <p class="note">اللعبة لا تصوّر شاشة هاتفك: تحفظ حركتك فقط، والخادم على GitHub يعيد رسمها فيديو عموديًا 1080×1920. أقصى مدة للقطة 3 دقائق.</p>
-    <p class="note bad" id="ghWhere" hidden>هذا الرابط للتجربة فقط: التسجيل والإرسال يعملان من رابط GitHub: </p>
-    <div class="row"><input id="ghRepo" class="txt" dir="ltr" placeholder="اسم المستودع مثل: beatreelapp/algeria-rooms" aria-label="مستودع GitHub"></div>
-    <div class="row"><input id="ghToken" class="txt" dir="ltr" type="password" autocomplete="off" placeholder="رمز GitHub (يُحفظ في هذا الجهاز فقط)" aria-label="رمز GitHub"></div>
-    <div class="row"><button class="btn pri" id="ghSave">احفظ واختبر الاتصال</button><span id="ghStatus" class="note"></span></div>
     <h5 style="margin:14px 0 4px;font-size:16px">لقطاتي</h5>
     <div id="takesList" class="list"></div>
     <div class="row"><h5 style="margin:6px 0;font-size:16px;flex:1">فيديوهاتي</h5><button class="btn" id="vidRefresh">حدّث القائمة</button></div>
     <div id="rendering" class="list"></div>
     <div id="videosList" class="list"></div>
     <div id="vidBox"></div>
-  </div>
-  <div class="sec">
+  </section>
+  <div class="sec" id="generalPage">
     <h4>عام</h4>
     <div class="row"><span>عصا المشي على:</span><button class="btn seg" id="joyL" aria-pressed="true">اليسار</button><button class="btn seg" id="joyR" aria-pressed="false">اليمين</button></div>
     <div class="row"><span>حجم الضيوف:</span><input id="gSize" type="range" min="1.2" max="3.6" step="0.1" value="2.2" aria-label="حجم الضيوف"><output id="oSize">2.2 م</output></div>
@@ -367,7 +408,7 @@ body.studioOn #panel{visibility:hidden}
     <label class="chk"><input id="gTrim" type="checkbox" checked>احذف الصمت من أول الصوت وآخره تلقائيًا (تكرار بلا انقطاع)</label>
     <div class="row"><button class="btn" id="vidOn">إخفاء الأزرار (للعرض)</button></div>
   </div>
-  <div class="row"><button class="btn pri" id="panelDone">تم</button></div>
+
 </div>
 
 <div id="takeSheet" class="sheet ui hidden" role="dialog" aria-label="اللقطة">
@@ -2454,7 +2495,7 @@ function guestBlock(j) {
   return `<div class="gb" data-j="${j}">
     <h5>الضيف ${j + 1} · مكتبة الشخصيات</h5>
     <button class="btn pri" data-a="studio">استوديو الشخصيات · معاينة 3D</button>
-    <div class="row"><input class="txt characterName" maxlength="42" placeholder="اسم الشخصية" aria-label="اسم الشخصية" style="min-width:0;flex:1"><button class="btn pri" data-a="characterSave">حفظ الشخصية</button></div>
+    <details class="more"><summary>إدارة المكتبة والإعدادات المتقدمة</summary><div class="row"><input class="txt characterName" maxlength="42" placeholder="اسم الشخصية" aria-label="اسم الشخصية" style="min-width:0;flex:1"><button class="btn pri" data-a="characterSave">حفظ الشخصية</button></div>
     <div class="row"><select class="txt characterList" aria-label="الشخصيات المحفوظة" style="min-width:0;flex:1"></select><button class="btn" data-a="characterLoad">تطبيق</button></div>
     <div class="row"><button class="btn" data-a="characterNew">شخصية جديدة</button><button class="btn" data-a="characterDelete">حذف من القائمة</button></div>
     <div class="note characterNote" role="status">احفظ الصورة والمجسّم والحركة والصوت معًا على هذا الجهاز.</div>
@@ -2466,7 +2507,7 @@ function guestBlock(j) {
     <div class="row"><label class="btn file">الصوت<input type="file" accept="audio/*,.mp3" data-k="snd"></label><span class="note sn"></span></div>
     <div class="row"><span>البداية</span><input type="range" class="ts" min="0" max="1" step="0.05" value="0" disabled aria-label="بداية مقطع الضيف ${j + 1}"><output class="os">0.0 ث</output></div>
     <div class="row"><span>النهاية</span><input type="range" class="te" min="0" max="1" step="0.05" value="1" disabled aria-label="نهاية مقطع الضيف ${j + 1}"><output class="oe">0.0 ث</output></div>
-    <div class="row"><button class="btn" data-a="play">استمع</button><button class="btn" data-a="stop">أوقف</button><button class="btn" data-a="delsnd">إزالة الصوت</button></div>
+    <div class="row"><button class="btn" data-a="play">استمع</button><button class="btn" data-a="stop">أوقف</button><button class="btn" data-a="delsnd">إزالة الصوت</button></div></details>
   </div>`;
 }
 function rowUI(n) {
@@ -2501,7 +2542,7 @@ function rowUI(n) {
     gb.querySelector('.os').textContent = fmt(c.buf ? c.trim[0] : 0); gb.querySelector('.oe').textContent = fmt(c.buf ? c.trim[1] : 0);
   }
 }
-const allRows = () => { for (let n = 1; n <= N; n++) rowUI(n); };
+const allRows = () => { for (let n = 1; n <= N; n++) rowUI(n); if(!$('#people').hidden) refreshCast(); };
 async function setMoreFiles(n, files) {   // more street pictures for this city, added after the ones it has
   const room = 5 - R[n].more.length; if (room <= 0) { toast(`عند ${names[n]} 5 صور. احذفها أولًا لتضيف غيرها.`, 3500); return; }
   try { for (const f of files.slice(0, room)) { const ref = await storeMedia(f, f.name); await picOf(ref, null, 2048, f); R[n].more.push(ref); } await loadWalls(n); saveCfg(); rowUI(n); }
@@ -2699,7 +2740,40 @@ function watchRender() {   // runs while some take is being made; stops by itsel
   };
   step();
 }
-function openPanel(from) {
+const pages={people:'مستودع الشخصيات',roomsPage:'الغرف',filmPage:'التصوير',settingsPage:'الإعدادات'};
+function showPage(page){
+  for(const id of Object.keys(pages)) $('#'+id).hidden=id!==page;
+  $('#generalPage').hidden=page!=='settingsPage';
+  $('#pageTitle').textContent=pages[page];
+  P.panel.setAttribute('aria-label',pages[page]);
+  P.panel.scrollTop=0;
+
+}
+function refreshCast(){
+  const list=$('#castList');
+  list.replaceChildren();
+  for(let n=1;n<=N;n++) for(let j=0;j<R[n].count;j++){
+    const button=document.createElement('button');
+    button.className='btn';
+    const box=row(n).querySelector('.gl').children[j];
+    const label=document.createElement('span'),sub=document.createElement('small');
+    label.textContent=R[n].guests[j]?.character || 'الضيف '+(j+1);
+    sub.textContent=roomLabel(n)+' · '+(j+1);
+    label.append(sub);
+    button.append(box.querySelector('.thg').cloneNode(),label);
+    button.onclick=()=>openStudio(n,j,row(n).querySelector('.gl').children[j]);
+    list.append(button);
+  }
+}
+function connectPage(){
+  showPage('settingsPage');
+  $('#connection').open=true;
+  $('#connection').scrollIntoView({block:'center'});
+}
+$('#connectFilm').onclick=connectPage;
+$('#shoot').onclick=()=>{closePanel();startOrResume();toast('اضغط سجّل لبدء التصوير',3000);};
+function openPanel(from,page='settingsPage') {
+  showPage(page);
   if (REC && REC.on) stopRecording();
   panelFrom = from; G.playing = false; joy = null; ui.joy.classList.add('hidden'); looks.clear();
   ui.menu.classList.add('hidden'); ui.hud.classList.add('hidden'); ui.act.classList.add('hidden'); P.panel.classList.remove('hidden'); P.panel.scrollTop = 0; renderTakes(); allRows(); watchRender(); resumeSaved();
@@ -2862,8 +2936,8 @@ const monitor = (() => {
     else report('video','idle','لم تُرسل لقطة بعد.');
     $('#jobTakes').hidden=!failed && !pending;
   }
-  $('#jobTakes').onclick=()=>$('#takesList').scrollIntoView({block:'center'});
-  $('#jobLink').onclick=()=>$('#ghSave').scrollIntoView({block:'center'});
+  $('#jobTakes').onclick=()=>showPage('filmPage');
+  $('#jobLink').onclick=connectPage;
   for (const id of ['guest','object','walls']) report(id,'idle','لا توجد مهمة في هذه الجلسة.');
   for (const id of Object.keys(serviceNames)) report(id,'idle','بانتظار الفحص.');
   $('#serviceCheck').onclick=()=>checkServices(true);
@@ -3496,7 +3570,9 @@ function startOrResume() {
   G.playing = true;
 }
 ui.go.addEventListener('click', startOrResume);
-ui.cust.addEventListener('click', () => { initAudio(); openPanel('menu'); });
+for(const [id,page] of Object.entries({cust:'settingsPage',cast:'people',roomsHome:'roomsPage',films:'filmPage'})){
+  $('#'+id).onclick=()=>{initAudio();openPanel('menu',page);};
+}
 ui.bCust.addEventListener('click', () => openPanel('game'));
 ui.rec.addEventListener('click', () => { if (REC && REC.on) stopRecording(); else startRecording(); });
 ui.pause.addEventListener('click', () => { if (REC && REC.on) stopRecording(); G.playing = false; if (actx) actx.suspend(); joy = null; ui.joy.classList.add('hidden'); looks.clear(); ui.go.textContent = 'أكمل'; ui.hud.classList.add('hidden'); ui.act.classList.add('hidden'); $('#takeSheet').classList.add('hidden'); ui.menu.classList.remove('hidden'); });
@@ -3549,7 +3625,7 @@ async function restore() {
   for (let k = 1; k <= N; k++) if (R[k].citySnd) loadCitySound(k);
   await restoringSkies;
   recoveryReady=true; resumeSaved();
-  if (R.some(x => x.wall || x.guests.some(g => g.img))) ui.hint.textContent = 'صورك محفوظة في المدن. يمكنك تغييرها من «المدن والضيوف والتصوير».';
+  if (R.some(x => x.wall || x.guests.some(g => g.img))) ui.hint.textContent = 'صورك محفوظة في المدن. يمكنك تغييرها من «الغرف».';
 }
 
 // ---------- the video renderer drives the same scene from a saved take ----------
@@ -3825,7 +3901,7 @@ window.__game = { G, pos, rooms, doors, chasers, R, names, cityAudio, toLocal, t
   get playerRoom() { return playerRoom; }, get actDoor() { return actDoor && actDoor.k; }, get rec() { return REC; } };
 if (!RENDER) restore();
 window.__ready = true;
-ui.go.disabled = false; ui.go.textContent = 'ابدأ';
+ui.go.disabled = false; ui.go.textContent = 'ابدأ اللعب';
 if (trialLink) {
   ui.go.disabled = true; ui.go.textContent = 'تحميل جدار وهران…';
   loadTrial().then(() => { ui.go.textContent = 'جرّب البروز'; })
