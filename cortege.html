@@ -303,8 +303,8 @@ function draw(){
   const d=s-i*5;while(j>0&&history[j][0]>d)j--;
   move(g,d,i&&j>=0?history[j][1]:lane)
  });
- const [x,z,a]=pose(s),height=camera.aspect>1?11:Math.max(18,9.5/camera.aspect);
- camera.position.set(x+Math.sin(a)*22,height,z+Math.cos(a)*22);
+ const [x,z,a]=pose(s),offset=T.MathUtils.clamp(30-16*camera.aspect,14,22),height=camera.aspect>1?16:Math.max(18,9.5/camera.aspect);
+ camera.position.set(x+Math.sin(a)*offset,height,z+Math.cos(a)*offset);
  const target=point(s+(camera.aspect>1?3:state==="intro"?-2:3.3));camera.lookAt(target.x,0,target.y);
  if(state==='intro'&&camera.aspect<1){
   camera.position.set(3.5,8.5,9.45);camera.lookAt(.42,.35,4.05)
