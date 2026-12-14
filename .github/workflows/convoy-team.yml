@@ -1,0 +1,58 @@
+name: Convoy Team
+on:
+  issue_comment:
+    types: [created]
+  issues:
+    types: [opened]
+  push:
+    paths: ['team/convoy.py', '.github/workflows/convoy-team.yml']
+permissions: {}
+jobs:
+  team:
+    if: github.event_name == 'push' || (github.actor == github.repository_owner && github.event.issue.title == 'الكورتاج | فريق التطوير' && !github.event.issue.pull_request)
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: team
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Provider readiness
+        env:
+          READY: ${{ secrets.GEMINI_API_KEY != '' || secrets.GROQ_API_KEY != '' || secrets.OPENROUTER_API_KEY != '' || secrets.LLM_API_KEY != '' }}
+        run: echo "ready=$READY" >> "$GITHUB_ENV"
+      - name: No provider configured
+        if: env.ready == 'false'
+        run: echo "Local mode"
+      - if: hashFiles('team/convoy.py') != ''
+        run: python team/convoy.py test
+      - if: github.event_name != 'push' && env.ready == 'true'
+        run: python -m pip install --quiet openhands-sdk==1.69.0
+      - if: github.event_name != 'push'
+        run: python team/convoy.py chat
+        env:
+          OPENHANDS_SUPPRESS_BANNER: "1"
+          LITELLM_LOCAL_MODEL_COST_MAP: "True"
+          GH_TOKEN: ${{ github.token }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          LLM_MODEL: ${{ vars.LLM_MODEL }}
+      - if: hashFiles('preview.html') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: convoy-preview
+          path: preview.html
+      - if: failure() && github.event_name != 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          N: ${{ github.event.issue.number }}
+        run: gh issue comment "$N" --body "توقف التنفيذ. [راجع الفحص]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)"
