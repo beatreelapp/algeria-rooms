@@ -13,7 +13,10 @@ header div{padding:9px 13px;display:flex;gap:8px;align-items:center;font-size:14
 b{font:900 23px Arial;font-variant-numeric:tabular-nums;color:#66ffca}
 #best{color:#ffda69}
 button{color:white;cursor:pointer;font:inherit;pointer-events:auto}
-#pause{margin-right:auto;width:45px;height:45px;display:grid;place-items:center}
+#niceToggle{height:44px;font:bold 12px Arial;white-space:nowrap;margin-right:auto;direction:ltr}
+#niceToggle[aria-pressed=false]{background:#502534}
+@media(max-width:390px){header{gap:4px}header div{padding:8px 5px;font-size:12px;gap:4px}}
+#pause{width:45px;height:45px;display:grid;place-items:center}
 #pause:disabled{visibility:hidden}
 #msg,footer,section{position:fixed;left:50%;transform:translateX(-50%);text-align:center;pointer-events:none}
 #msg{top:calc(76px + env(safe-area-inset-top));padding:8px 18px;white-space:nowrap}
@@ -131,7 +134,7 @@ body.gifting #msg{top:calc(112px + env(safe-area-inset-top));font-size:13px}
 <div id="bar"><button id="like">♥ كبّس</button><button id="follow">＋ فولو</button><button id="share">📣 شارك</button><button id="vote">صوّت</button><button id="giftBtn">🎁 هدايا</button></div>
 </div>
 <div id="shade"></div>
-<header><div>الموكب <b id="score">3</b></div><div>الرقم القياسي <b id="best">3</b></div><button id="pause" aria-label="توقيف مؤقت" disabled><svg width="20" height="20" fill="white"><rect x="3" y="2" width="5" height="16" rx="1"/><rect x="12" y="2" width="5" height="16" rx="1"/></svg></button></header>
+<header><div>الموكب <b id="score">3</b></div><div>الرقم القياسي <b id="best">3</b></div><button id="niceToggle" type="button">Nice 🔊</button><button id="pause" aria-label="توقيف مؤقت" disabled><svg width="20" height="20" fill="white"><rect x="3" y="2" width="5" height="16" rx="1"/><rect x="12" y="2" width="5" height="16" rx="1"/></svg></button></header>
 <div id="msg"></div>
 <section id="panel"><h1 id="title">الكورتاج المجنون</h1>
 <p id="desc">اسحب يمين ويسار واجمع السيارات بعلامة +<br>تفادى الحفر واسترجع سياراتك عند السهم الذهبي</p>
@@ -576,7 +579,7 @@ const glow=fx.createRadialGradient(0,0,2,0,0,105);
 glow.addColorStop(0,'#ffffd8');glow.addColorStop(.38,'#ffce36bc');glow.addColorStop(1,'#ffb30000');
 let pickup=null;
 function collect(e){
- perform('nice');
+ if(niceOn)perform('nice');
  const member=e.back?missing.shift():e.color;
  convoy.unshift(member);
  pickup={age:0,slot:1,start:e.d-s,x:e.l,side:lane>1?-1:lane< -1?1:e.l<lane?-1:1};
@@ -635,10 +638,25 @@ function prepareSounds(){
   clips[key]??=ac.decodeAudioData(Uint8Array.from(atob(data),c=>c.charCodeAt(0)).buffer).catch(()=>null)
  }
 }
-async function perform(key){
+const niceBtn=$('niceToggle');
+let niceOn=true;
+try{niceOn=localStorage.getItem('convoy.nice')!=='off'}catch{}
+function paintNice(){
+ niceBtn.textContent=niceOn?'Nice 🔊':'Nice 🔇';
+ niceBtn.setAttribute('aria-pressed',String(niceOn));
+ niceBtn.setAttribute('aria-label',niceOn?'كتم صوت جمع السيارة':'تشغيل صوت جمع السيارة');
+}
+niceBtn.onclick=()=>{
+ niceOn=!niceOn;
+ if(!niceOn&&voices.nice){voices.nice.source.stop();delete voices.nice}
+ try{localStorage.setItem('convoy.nice',niceOn?'on':'off')}catch{}
+ paintNice()
+};
+paintNice();
+async function perform(key,preview=false){
  if(!ac)return;
  const row=cfg[sounds.indexOf(key)],buffer=await trackBuffer(key);
- if(!buffer||mode!=='play')return;
+ if(!buffer||mode!=='play'||(key==='nice'&&!preview&&!niceOn))return;
  const t=ac.currentTime;
  if((key==='nice'||key==='rose')&&voices[key]){
   const old=voices[key];
@@ -1112,7 +1130,7 @@ $('playSong').onclick=async()=>{
 $('tryIt').onclick=()=>{
  const i=idx();$('backGame').click();$('go').click();
  if(i<6)liveEvent({type:'gift',giftIndex:i,name:'تجربة'});
- else if(i===8)perform('nice');else $(sounds[i]).click()
+ else if(i===8)perform('nice',true);else $(sounds[i]).click()
 };
 $('backup').onclick=()=>{
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({cfg,clean:$('clean').checked})],{type:'application/json'}));
