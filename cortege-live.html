@@ -625,8 +625,8 @@ function extendDrums(v,t,level){
  const g=v.gain.gain;
  g.cancelScheduledValues(t);
  g.setTargetAtTime(level,t,.012);
- g.setTargetAtTime(0,t+1.35,.045);
- v.end=t+1.55;
+ v.end=t+5;
+ g.setTargetAtTime(0,v.end-.02,.004);
  v.source.stop(v.end);
 }
 function prepareSounds(){
