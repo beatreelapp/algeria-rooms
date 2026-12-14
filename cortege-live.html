@@ -96,11 +96,12 @@ body.gifting #msg{top:calc(112px + env(safe-area-inset-top));font-size:13px}
 <article><details open><summary>الربط مع TikFinity</summary>
 <small>على الكمبيوتر شغّل تطبيق TikFinity واربطه بحساب البث. إذا تلعب هنا على نفس الكمبيوتر اضغط «اتصال مباشر».</small>
 <button id="direct">اتصال مباشر</button><button id="unlink">فصل</button>
-<small>للهاتف افتح <a href="convoy-bridge.html" target="_blank" rel="noopener">صفحة الكمبيوتر</a> على الكمبيوتر واتركها مفتوحة. اكتب رمزها قبل مشاركة الشاشة. يستخدم الربط PeerJS وقد يتطلب نفس شبكة الواي فاي.</small>
+<small>للهاتف افتح <a href="convoy-bridge.html?v=pair7" target="_blank" rel="noopener">صفحة الكمبيوتر</a> على الكمبيوتر واتركها مفتوحة. اكتب رمزها قبل مشاركة الشاشة. يستخدم الربط PeerJS وقد يتطلب نفس شبكة الواي فاي.</small>
 <div class="row"><input id="pin" inputmode="numeric" placeholder="رمز الكمبيوتر الخاص" autocomplete="off" type="password"><button id="pair" style="min-width:105px">ربط الهاتف</button></div>
-<output id="health">غير متصل</output><small id="seen">بانتظار تفاعل من البث</small>
+<button id="startHere" class="gold">▶ انطلق الآن</button><button id="checkHere">🌹 ابدأ واختبر الربط</button>
+<output id="trial" role="status"></output><output id="health">غير متصل</output><small id="seen">بانتظار تفاعل من البث</small>
 <label><input id="clean" type="checkbox"> وضع البث • عرض الهدايا وإخفاء أزرار التجربة</label>
-<small>بعد الاقتران ابدأ اللعب وجرّب زر الوردة من الكمبيوتر. ثم اطلب تعليقًا حقيقيًا وتحقق من العداد. الاتصال لا يبدأ بث الشاشة. التفاعلات أثناء التوقف لا تلعب تلقائيًا.</small>
+<small>بعد الاقتران اضغط «ابدأ واختبر الربط» هنا. لا تحتاج للعودة إلى الكمبيوتر. ثم اطلب تعليقًا حقيقيًا وتحقق من العداد. الاتصال لا يبدأ بث الشاشة. التفاعلات أثناء التوقف لا تلعب تلقائيًا.</small>
 </details></article>
 <article><summary>الهدايا والأصوات</summary>
 <select id="slot"></select><div id="giftEdit">
@@ -766,6 +767,7 @@ function activateGift(data){
  }
  if(id!==3)perform(sounds[id]);
  if(id===0)scatter(1);
+ if(data.trial)testReport(data.serial,"played");
  if(id===3)move(truck,gift.d,gift.lane);
 }
 function scatter(n){
@@ -966,13 +968,14 @@ el.onpointermove=e=>{
 el.onlostpointercapture=el.onpointerup=el.onpointercancel=e=>{if(drag?.id===e.pointerId)drag=null};
 function pause(){
  if(mode!=='play')return;
- mode='paused';stopSounds();sender.hidden=true;menu.hidden=true;sparkle.hidden=true;note.hidden=true;burst.hidden=true;$('dock').hidden=true;$('options').hidden=true;drag=null;$('panel').hidden=false;$('pause').disabled=true;$('hint').hidden=true;
+ mode='paused';sendState();stopSounds();sender.hidden=true;menu.hidden=true;sparkle.hidden=true;note.hidden=true;burst.hidden=true;$('dock').hidden=true;$('options').hidden=true;drag=null;$('panel').hidden=false;$('pause').disabled=true;$('hint').hidden=true;
  $('title').textContent='وقفة صغيرة';$('desc').textContent='الكورتاج يستنّاك';$('go').textContent='كمّل الطريق'
 }
 $('pause').onclick=pause;
 $('go').onclick=()=>{
  mode='play';note.hidden=!gift;$('dock').hidden=false;$('panel').hidden=true;$('pause').disabled=false;$('hint').hidden=s>30;
- try{ac=ac||new AudioContext();ac.resume();prepareSounds()}catch{}
+ try{readyAudio()}catch{}
+ sendState();if(pendingRose){const test=pendingRose;pendingRose=null;receiveRose(test.serial)}
 };
 document.onvisibilitychange=()=>{if(document.hidden)pause()};
 onkeydown=e=>{
@@ -1103,24 +1106,57 @@ fileAction('restore',async f=>{
  const x=JSON.parse(await f.text());if(confirm('استبدال الإعدادات بالنسخة المختارة؟')){installConfig(x);save()}
 });
 paintStudio();
-let peerLink,wire,retry,epoch=0;
+let peerLink,wire,retry,epoch=0,pendingRose=null,echoTimer,lastPulse=0;
+function sendState(extra={}){
+ if(peerLink&&wire?.open)try{wire.send({phoneState:mode,...extra})}catch{}
+}
+function testReport(serial,receipt){
+ clearTimeout(echoTimer);sendState({serial,receipt});
+ const message={waiting:'وصلت الوردة 🌹 اضغط انطلق الآن',queued:'وصلت الوردة وتنتظر دورها',played:'✓ وصل اختبار الوردة من الكمبيوتر',full:'طابور الهدايا ممتلئ'}[receipt];
+ $('trial').textContent=message;
+ if(mode==='play'){notice(message);flash=2.8}
+}
+function receiveRose(serial){
+ if(mode!=='play'||!$('studio').hidden){
+  pendingRose={serial};testReport(serial,'waiting');return
+ }
+ const data={giftIndex:0,name:'اختبار الربط',serial,trial:true};
+ if(gift||giftQueue.length){
+  if(giftQueue.length>=12)return testReport(serial,'full');
+  giftQueue.push(data);testReport(serial,'queued')
+ }else activateGift(data)
+}
+$('startHere').onclick=()=>{$('backGame').click();$('go').click()};
+$('checkHere').onclick=()=>{
+ if(!peerLink||!wire?.open){$('trial').textContent='اربط الهاتف بالكمبيوتر أولًا';return}
+ const waiting=!!pendingRose;
+ $('startHere').click();
+ if(waiting)return;
+ notice('بانتظار الوردة من الكمبيوتر…');flash=5;
+ clearTimeout(echoTimer);
+ echoTimer=setTimeout(()=>{notice('حدّث صفحة الكمبيوتر وأعد الربط');flash=4},6500);
+ sendState({askRose:true})
+};
+setInterval(()=>{
+ if(peerLink&&wire?.open&&lastPulse&&Date.now()-lastPulse>22000){
+ health('توقفت إشارات الكمبيوتر. افتح صفحته مجددًا وتحقق من الاتصال','تحقق')
+ }
+},5000);
 function health(msg,short){
  $('health').textContent=msg;net=short;
  $('status').firstElementChild.textContent=net+(lastCount?' · '+lastCount:'')
 }
 function unlink(){
- epoch++;clearTimeout(retry);wire?.close();peerLink?.destroy();wire=peerLink=null;lastCount=0;
+ pendingRose=null;lastPulse=0;clearTimeout(echoTimer);$('trial').textContent="";epoch++;clearTimeout(retry);wire?.close();peerLink?.destroy();wire=peerLink=null;lastCount=0;
  health('غير متصل','تجربة')
 }
 $('unlink').onclick=unlink;
 const seenIds=new Set(),recentFans=new Set();
 function incoming(packet){
  if(!packet||typeof packet!=='object')return;
- if('bridgeStatus' in packet)return health(packet.bridgeStatus?'الهاتف متصل بتطبيق TikFinity • انتظر تفاعلًا حقيقيًا':'الهاتف متصل والكمبيوتر ينتظر TikFinity',packet.bridgeStatus?'متصل':'انتظار');
- if(packet.demoRose){
-  $('seen').textContent='✓ وصل اختبار الكمبيوتر. هذا ليس تفاعلاً حقيقيًا';
-  if(mode==='play')liveEvent({type:'gift',giftIndex:0,name:'اختبار الربط'});return
- }
+ if(packet.ping){lastPulse=Date.now();sendState()}
+ if('bridgeStatus' in packet){health(packet.bridgeStatus?'متصل بتطبيق TikFinity • انتظر تفاعلًا حقيقيًا':'الهاتف متصل والكمبيوتر ينتظر TikFinity',packet.bridgeStatus?'متصل':'انتظار');return}
+ if(packet.demoRose){receiveRose(packet.serial);return}
  const type=packet.event,d=packet.data;
  if(!['gift','like','share','follow','chat'].includes(type)||!d)return;
  const user=d.user||d, id=String(user.userId||user.uniqueId||d.userId||d.uniqueId||'');
@@ -1173,7 +1209,7 @@ $('pair').onclick=()=>{
    if(version!==epoch)return;
    const ch=wire=peer.connect('dzconvoy-'+pin,{reliable:true});
    ch.on('data',data=>{if(version===epoch)incoming(data)});
-   ch.on('open',()=>{if(version===epoch){clearTimeout(retry);health('ارتبط الهاتف بالكمبيوتر','مرتبط')}});
+   ch.on('open',()=>{if(version===epoch){clearTimeout(retry);sendState();health('ارتبط الهاتف بالكمبيوتر','مرتبط')}});
    ch.on('close',fail);ch.on('error',fail)
   })
  }
