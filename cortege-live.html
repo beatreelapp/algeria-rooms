@@ -833,7 +833,7 @@ const trail=new Float32Array(256);
 function tick(dt){
  if(pickup&&(pickup.age+=dt)>=1)pickup=null;
  liveTick(dt);const old=s,oldL=lane;
- s+=dt*(boost?1.52:1)*(12+Math.min(5,convoy.length*.24))*(bump>0?.64:1);
+ s+=dt*(boost?1.52:1)*(11+Math.min(5,convoy.length*.24))*(bump>0?.64:1);
  if(gift?.id===1){
   slip+=((goal-lane)*18-2.1*slip+24*Math.sin(6*gift.t))*dt;
   lane=clamp(lane+dt*slip,-4.1,4.1)
