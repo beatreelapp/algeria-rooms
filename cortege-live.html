@@ -1031,6 +1031,15 @@ function installConfig(x){
  if(v.audio&&!/^data:audio\/[a-z0-9.+-]+;base64,/i.test(v.audio))throw Error();
  return {match:v.match.slice(0,70),vol:clamp(v.vol,0,100),start:Math.max(v.start,0),audio:v.audio,art:v.art,filename:String(v.filename||'')}
  });
+ // Correct legacy mappings only for the matching saved icons.
+ for(const [i,signature,oldName,name] of [
+  [1,'MTMhIgeZEdbAIyyUBCbF','Heart','TikTok'],
+  [3,'yZ5ARjtrCNwzZJAAO2hR','Sunglasses','Finger Heart'],
+  [4,'RStrI4tLwQGsrSQqFAGx','Small heart','Hand Hearts']
+ ]){
+  if(rows[i].art?.slice(180,200)===signature && rows[i].match===oldName &&
+     !rows.some(r=>normalized(r.match)===normalized(name))) rows[i].match=name;
+ }
  cfg.splice(0,10,...rows);$('clean').checked=!!x.clean;
  for(const k of sounds)delete clips[k];paintStudio()
 }
@@ -1171,6 +1180,12 @@ function incoming(packet){
   const gid=String(d.giftId||d.gift?.id||''),gn=String(d.giftName||d.gift?.name||'');
   lastGift=gid||gn;ev.giftIndex=cfg.slice(0,6).findIndex(c=>gid&&gid===c.match);
   if(ev.giftIndex<0)ev.giftIndex=cfg.slice(0,6).findIndex(c=>normalized(gn)===normalized(c.match));
+  if(ev.giftIndex<0){
+   const names={'5269':'TikTok','5487':'Finger Heart','5660':'Hand Hearts'};
+   const alias={'قلب صغير':'Finger Heart','small heart':'Finger Heart','قلب باليدين':'Hand Hearts','قلب باليد':'Hand Hearts','تيك توك':'TikTok'};
+   const key=names[gid]||alias[normalized(gn)];
+   if(key)ev.giftIndex=cfg.slice(0,6).findIndex(c=>normalized(c.match)===normalized(key));
+  }
   detail=' '+gn+' '+gid+(ev.giftIndex<0?' • غير مرتبطة':' • '+labels[ev.giftIndex]);
   if(ev.giftIndex<0&&mode==='play')notice('هدية غير مربوطة '+gn.slice(0,18))
  }
