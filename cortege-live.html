@@ -56,7 +56,14 @@ footer{bottom:6%;white-space:nowrap;text-shadow:0 2px 6px black}
 #giftNote img{width:26px;height:26px;border-radius:50%}
 body.gifting #msg{top:calc(112px + env(safe-area-inset-top));font-size:13px}
 @media(max-width:365px){#dock #bar button{font-size:12px}#status{gap:4px}}
+#sender{position:fixed;top:0;left:0;z-index:2;pointer-events:none;display:grid;justify-items:center;transform-origin:center bottom;filter:drop-shadow(0 2px 3px #16233999)}
+#sender span{display:grid;place-items:center;overflow:hidden;width:43px;height:43px;border:3px solid #ffdb62;border-radius:50%;background:linear-gradient(145deg,#305886,#121634);font-size:26px}
+#sender img{width:100%;height:100%;object-fit:cover}
+#sender i{position:absolute;top:17px;left:calc(50% + 10px);background:#201c34;border-radius:50%;font:15px/22px Arial;width:22px;text-align:center;border:1px solid #ffdc72}
+#sender small{margin-top:-3px;padding:2px 8px;max-width:84px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-radius:12px;background:#ffdb62;color:#211a2b;font-size:12px}
+#sender:after{content:'';border:5px solid transparent;border-top:6px solid #ffdb62;border-bottom:0}
 </style>
+<div id="sender" hidden></div>
 <div id="giftNote" hidden></div>
 <div id="dock" hidden>
 <div id="giftList" hidden><label><span id="zLabel">♫ أضف زغرودة للوردة</span><input id="zagh" type="file" accept="audio/*" hidden></label></div><div id="options" hidden></div>
@@ -572,7 +579,40 @@ $('zagh').onchange=async e=>{
   zagh=await ac.decodeAudioData(await file.arrayBuffer());$('zLabel').textContent='✓ زغرودة جاهزة • تغيير'
  }catch{$('zLabel').textContent='جرّب ملف صوت أقصر من 12 ميغا'}
 };
+const sender=$('sender'),anchor=new T.Vector3();
+function setSender(data,id){
+ const name=String(data.name||'مشاهد').slice(0,14);
+ const face=document.createElement('span');
+ face.textContent=data.icon||Array.from(name)[0]||'👤';
+ if(/^https:\/\//.test(data.avatar||'')){
+  const img=new Image();img.referrerPolicy='no-referrer';img.alt='';
+  img.onload=()=>face.replaceChildren(img);
+  img.src=data.avatar
+ }
+ const label=document.createElement('small');label.textContent=name;label.dir='auto';
+ const emblem=document.createElement('i');emblem.textContent=gifts[id][0];
+ sender.replaceChildren(face,label,emblem);
+}
+function trackSender(){
+ const a=gift;
+ if(!a||mode!=='play'){sender.hidden=true;return}
+ let target=cars[0],height=2.2;
+ if(a.id===3){target=truck;height=3.28}
+ else if(a.id===4){target=swirls;height=4.2}
+ else if(a.id===0&&a.n&&scattered[0].visible){target=scattered[0];height=1.6}
+ else if(a.id===5)height=1.25;
+ if(!target.visible){sender.hidden=true;return}
+ anchor.copy(target.position);anchor.y+=height;anchor.project(camera);
+ const x=(1+anchor.x)*innerWidth/2,y=(1-anchor.y)*innerHeight/2-(a.id===4?Math.min(96,innerHeight*.12):0);
+ sender.hidden=anchor.z>1||anchor.z< -1||Math.abs(anchor.x)>1.05||y<0||y>innerHeight;
+ if(sender.hidden)return;
+ const scale=Math.min(1,innerHeight/590);
+ const top=innerHeight<500?52:109;
+ sender.style.transform='translate3d('+clamp(x,39,innerWidth-39)+'px,'+clamp(y,top+55*scale,innerHeight-8)+'px,0) translate(-50%,-100%) scale('+scale+')'
+}
+
 function activateGift(data){
+ setSender(data,data.giftIndex);
  const id=data.giftIndex;
  gift={id,t:0,len:gifts[id][3],lane:Math.round(lane/3.35)*3.35,d:s+27,n:0,hit:false};
  note.replaceChildren();const icon=document.createElement('span');icon.textContent=data.icon||'👤';
@@ -762,7 +802,7 @@ function draw(){
  const h=wide?20:clamp(12.5/camera.aspect,20,31);
  camera.position.set(x+Math.sin(a)*offset,h,z+Math.cos(a)*offset);
  const p=point(s+(wide?0:-.4));camera.lookAt(p.x,0,p.y);
- renderer.render(scene,camera);showRiders();drawBurst();giftOverlay()
+ renderer.render(scene,camera);showRiders();drawBurst();giftOverlay();trackSender()
 }
 const el=renderer.domElement;
 el.onpointerdown=e=>{
@@ -775,7 +815,7 @@ el.onpointermove=e=>{
 el.onlostpointercapture=el.onpointerup=el.onpointercancel=e=>{if(drag?.id===e.pointerId)drag=null};
 function pause(){
  if(mode!=='play')return;
- mode='paused';menu.hidden=true;sparkle.hidden=true;note.hidden=true;burst.hidden=true;$('dock').hidden=true;$('options').hidden=true;drag=null;$('panel').hidden=false;$('pause').disabled=true;$('hint').hidden=true;
+ mode='paused';sender.hidden=true;menu.hidden=true;sparkle.hidden=true;note.hidden=true;burst.hidden=true;$('dock').hidden=true;$('options').hidden=true;drag=null;$('panel').hidden=false;$('pause').disabled=true;$('hint').hidden=true;
  $('title').textContent='وقفة صغيرة';$('desc').textContent='الكورتاج يستنّاك';$('go').textContent='كمّل الطريق'
 }
 $('pause').onclick=pause;
