@@ -27,6 +27,31 @@ footer{bottom:6%;white-space:nowrap;text-shadow:0 2px 6px black}
 @media(max-height:500px){section{padding:18px 8px}p{margin:5px}#go{padding:8px}}
 </style>
 <body>
+<style>
+#dock{position:fixed;bottom:calc(10px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:min(97%,405px);z-index:4;pointer-events:none}
+#bar,#options{display:flex;gap:5px;border-radius:20px;padding:6px;background:#0a1c30ed;box-shadow:0 3px 14px #0004}
+#dock button{flex:1;background:#21394e;font-size:14px;padding:9px 2px;border-radius:14px;min-height:44px}
+#dock button:active{background:#08775f;transform:scale(.94)}
+#dock #like{background:#b22358}
+#dock #follow{background:#00775e}
+#options{margin-bottom:5px;background:#102338}
+#options small{display:block;color:#ffda69;margin-top:3px}
+#status{display:flex;align-items:center;gap:8px;font-size:12px;padding:7px 12px;color:#fff;background:#091b2eed;margin:0 auto 4px;width:fit-content;border-radius:20px}
+#meter{width:49px;height:7px;border-radius:6px;background:#476079;overflow:hidden}
+#fuel{background:#52f6dc;width:100%;height:100%;transform-origin:right;transform:scaleX(0)}
+#city{color:#ffda69}
+#hint{bottom:132px;width:100%}
+.rider{position:fixed;z-index:1;pointer-events:none;transform:translate(-50%,-100%);background:#102338ef;color:#fff;border:2px solid #61ffcb;padding:2px 6px;border-radius:18px;font-size:13px;white-space:nowrap;display:flex;gap:4px;align-items:center}
+.rider img{width:24px;height:24px;object-fit:cover;border-radius:50%}
+#shade.boost{box-shadow:inset 0 0 30px #1ceafa}
+#shade.honk{box-shadow:inset 0 0 36px #ffcf47}
+@media(max-height:500px){#dock{width:300px;bottom:2px;left:auto;right:4px;transform:none}#hint{display:none}#status{padding:4px}}
+</style>
+<div id="dock" hidden>
+<div id="options" hidden></div>
+<div id="status"><span>تجربة</span>·<span id="city">العاصمة</span><span id="distance"></span>· <span id="power">نيترو 0/10</span><div id="meter"><div id="fuel"></div></div></div>
+<div id="bar"><button id="like">♥ كبّس</button><button id="follow">＋ فولو</button><button id="share">📣 شارك</button><button id="vote">🗳 صوّت</button></div>
+</div>
 <div id="shade"></div>
 <header><div>الموكب <b id="score">3</b></div><div>الرقم القياسي <b id="best">3</b></div><button id="pause" aria-label="توقيف مؤقت" disabled><svg width="20" height="20" fill="white"><rect x="3" y="2" width="5" height="16" rx="1"/><rect x="12" y="2" width="5" height="16" rx="1"/></svg></button></header>
 <div id="msg"></div>
@@ -394,26 +419,134 @@ function assignRecovery(){
  // Reserve the first reachable pickup ahead, even when it was spawned before the crash.
  if(!missing.length||events.some(e=>e.back&&!e.hit&&e.d>s-2))return;
  const e=events.filter(e=>e.good&&!e.hit&&e.d>s+9).sort((a,b)=>a.d-b.d)[0];
- if(e){e.back=true;e.color=missing[0];e.vehicle.geometry=paletteCars[e.color];e.sign.material=signs[1]}
+ if(e){e.back=true;e.color=missing[0]?.color??missing[0];e.vehicle.geometry=paletteCars[e.color];e.sign.material=signs[1]}
 }
 function notice(str,hz){$('msg').textContent=str;flash=1.15;sound(hz)}
 function contact(e){
  e.hit=true;
  if(e.good){
-  if(e.back)missing.shift();
-  convoy.push(e.color);
+  if(e.back)convoy.unshift(missing.shift());else convoy.push(e.color);
   notice(e.back?'رجعت للموكب!  +١':convoy.length+1>best?'رقم قياسي جديد!':'انضمّت سيارة  +١',e.back?990:760)
  }else{
   bump=.46;
-  if(convoy.length){const lost=convoy.pop();missing.push(lost);detached.children[0].geometry=paletteCars[lost];fly=.85;flySide=lane>0?-1:1;notice('انفصلت سيارة! اتبع السهم الذهبي',116)}
+  if(convoy.length){const lost=convoy.pop();missing.push(lost);detached.children[0].geometry=paletteCars[lost.color??lost];fly=.85;flySide=lane>0?-1:1;notice('انفصلت سيارة! اتبع السهم الذهبي',116)}
   else notice('كمّل، لمّ الكورتاج من جديد!',108)
  }
  hud();assignRecovery()
 }
+// One event entry point shared by the test buttons and a future live adapter.
+const cities=['العاصمة','وهران','الجلفة'],votes=[0,0,0],voters=new Map();
+let city=0,nextCity=232,charge=0,boost=0,honk=0,beat=0,drums=0,untilBeat=0,demo=0;
+const names=['ياسين','أمينة','سفيان','ليلى','بلال','مريم'],icons=['🧑🏻‍🦱','👩🏽','🧔🏻','👩🏻‍🦰','👨🏽‍🦱','👩🏻'];
+function pitch(freq,end,time,len,amount,type='sine'){
+ if(!ac)return;
+ const o=ac.createOscillator(),v=ac.createGain(),start=ac.currentTime+time;
+ o.type=type;o.frequency.setValueAtTime(freq,start);o.frequency.exponentialRampToValueAtTime(end,start+len);
+ v.gain.setValueAtTime(.001,start);v.gain.exponentialRampToValueAtTime(amount,start+.008);
+ v.gain.exponentialRampToValueAtTime(.001,start+len);
+ o.connect(v).connect(ac.destination);o.start(start);o.stop(start+len+.01)
+}
+function drum(){
+ const dum=[0,3,4].includes(beat++%8);
+ pitch(dum?195:760,dum?68:315,0,dum?.25:.095,.29,dum?'sine':'triangle');
+ pitch(dum?610:1510,245,0,.045,.09,'triangle')
+}
+function horns(){
+ for(const delay of [0,.16,.41])for(const f of [349,440,523])pitch(f,f*.98,delay,delay>.3?.46:.14,.072,'sawtooth')
+}
+const riders=cars.slice(1).map(()=>{
+ const tag=document.createElement('div');tag.className='rider';tag.hidden=true;document.body.append(tag);return tag
+});
+const projected=new T.Vector3();
+function showRiders(){
+ for(let i=0;i<riders.length;i++){
+  const tag=riders[i],who=convoy[i],g=cars[i+1];
+  if(!who?.name||!g.visible){tag.hidden=true;continue}
+  projected.copy(g.position);projected.y=1.8;projected.project(camera);
+  tag.hidden=Math.abs(projected.x)>1||Math.abs(projected.y)>1||projected.z>1;
+  if(tag.hidden)continue;
+  if(tag.owner!==who){
+   tag.owner=who;tag.replaceChildren();
+   const icon=document.createElement('span');icon.textContent=who.icon||'👤';
+   if(/^https:\/\//.test(who.avatar||'')){
+    const img=new Image();img.referrerPolicy='no-referrer';img.onerror=()=>img.replaceWith(icon);img.src=who.avatar;tag.append(img)
+   }else tag.append(icon);
+   tag.append(document.createTextNode(who.name))
+  }
+  tag.style.left=clamp((1+projected.x)*innerWidth/2,55,innerWidth-55)+'px';
+  tag.style.top=(1-projected.y)*innerHeight/2+'px'
+ }
+}
+function refreshVotes(){
+ cities.forEach((name,i)=>{
+  const b=$('options').children[i];b.hidden=i===city;b.lastChild.textContent=votes[i]+' صوت'
+ })
+}
+cities.forEach((name,i)=>{
+ const b=document.createElement('button');b.append(name,document.createElement('small'));
+ b.onclick=()=>liveEvent({type:'chat',text:name,id:'demo'+(++demo)});$('options').append(b)
+});
+refreshVotes();
+function liveEvent({type,name,avatar,icon,text,id,count=1}){
+ if(mode!=='play')return;
+ if(type==='like'){
+  const n=clamp(Math.floor(Number(count)||1),1,100);
+  drums=Math.min(8,drums+n*2);charge=Math.min(10,charge+n);
+  if(charge===10){charge=0;boost=3;notice('نيترو! 🔥',920)}
+ }else if(type==='follow'){
+  const member={color:(convoy.length+2)%5,name:String(name||'متابع').slice(0,14),avatar,icon};
+  convoy.unshift(member);notice('مرحبا '+member.name+'  +١',805);hud()
+ }else if(type==='share'){
+  if(honk<=0)horns();honk=.8;
+  const lost=missing.shift();
+  if(lost!==undefined){
+   convoy.unshift(lost);
+   for(const e of events)if(e.back&&!e.hit){e.hit=true;e.back=false}
+   assignRecovery();hud()
+  }
+  notice(lost===undefined?'كلاكسون جماعي! 📣':'المشاركة رجّعت سيارة!',410)
+ }else if(type==='chat'){
+  const i=cities.indexOf(String(text).trim());
+  if(i<0||i===city||!id)return;
+  if(voters.has(id))votes[voters.get(id)]--;
+  voters.set(id,i);votes[i]++;refreshVotes();
+  notice(cities[i]+' • '+votes[i]+' صوت',630)
+ }
+}
+window.convoyEvent=liveEvent;
+$('like').onclick=()=>liveEvent({type:'like'});
+$('share').onclick=()=>liveEvent({type:'share'});
+$('follow').onclick=()=>{const i=demo++%names.length;liveEvent({type:'follow',name:names[i],icon:icons[i]})};
+$('vote').onclick=()=>{$('options').hidden=!$('options').hidden};
+function changeCity(){
+ const options=[(city+1)%3,(city+2)%3];
+ city=votes[options[1]]>votes[options[0]]?options[1]:options[0];
+ votes.fill(0);voters.clear();refreshVotes();nextCity+=232;
+ $('city').textContent=cities[city];$('options').hidden=true;
+ sun.color.setHex([0xfff5dd,0xffbc89,0xffe6c6][city]);
+ scene.fog.color.setHex([0xffefd6,0xffad8b,0xf2cc96][city]);scene.background.copy(scene.fog.color);
+ atlas.offset.x=city*.25;atlas.wrapS=T.RepeatWrapping;atlas.needsUpdate=true;
+
+ notice('وصلنا '+cities[city]+' 🇩🇿',720)
+}
+let lastM=-1;
+function liveTick(dt){
+ if(s>=nextCity)changeCity();
+ const m=Math.ceil(nextCity-s);
+ if(m!==lastM){lastM=m;$('distance').textContent=m+' م'}
+ boost=Math.max(0,boost-dt);honk=Math.max(0,honk-dt);
+ untilBeat-=dt;
+ if(drums&&untilBeat<=0){drum();drums--;untilBeat=.135}
+ const label=boost?'🔥 نيترو':'نيترو '+charge+'/10';if($('power').textContent!==label)$('power').textContent=label;
+ $('fuel').style.transform='scaleX('+(boost?boost/3:charge/10)+')';
+ $('shade').classList.toggle('boost',boost>0);
+ $('shade').classList.toggle('honk',honk>0&&Math.floor(honk*7)%2===1)
+}
+
 const trail=new Float32Array(256);
 function tick(dt){
- const old=s,oldL=lane;
- s+=dt*(12+Math.min(5,convoy.length*.24))*(bump>0?.64:1);
+ liveTick(dt);const old=s,oldL=lane;
+ s+=dt*(boost?1.52:1)*(12+Math.min(5,convoy.length*.24))*(bump>0?.64:1);
  lane+=clamp(goal-lane,-dt*13,dt*13);
  for(let i=Math.floor(old*4)+1;i<=s*4;i++)trail[i%256]=T.MathUtils.lerp(oldL,lane,(i/4-old)/(s-old));
  if(flash>0&&(flash-=dt)<=0)$('msg').textContent='';
@@ -431,7 +564,7 @@ function draw(){
  }
  cars.forEach((g,i)=>{
   g.visible=i<=convoy.length;if(!g.visible)return;
-  if(i)g.children[0].geometry=paletteCars[convoy[i-1]];
+  if(i)g.children[0].geometry=paletteCars[convoy[i-1].color??convoy[i-1]];
   const d=s-i*5.25,u=Math.max(0,d*4),k=Math.floor(u);
   const x=i?T.MathUtils.lerp(trail[k%256],trail[(k+1)%256],u-k):lane;
   move(g,d,x);
@@ -444,7 +577,7 @@ function draw(){
  const h=wide?20:clamp(12.5/camera.aspect,20,31);
  camera.position.set(x+Math.sin(a)*offset,h,z+Math.cos(a)*offset);
  const p=point(s+(wide?0:-.4));camera.lookAt(p.x,0,p.y);
- renderer.render(scene,camera)
+ renderer.render(scene,camera);showRiders()
 }
 const el=renderer.domElement;
 el.onpointerdown=e=>{
@@ -457,12 +590,12 @@ el.onpointermove=e=>{
 el.onlostpointercapture=el.onpointerup=el.onpointercancel=e=>{if(drag?.id===e.pointerId)drag=null};
 function pause(){
  if(mode!=='play')return;
- mode='paused';drag=null;$('panel').hidden=false;$('pause').disabled=true;$('hint').hidden=true;
+ mode='paused';$('dock').hidden=true;$('options').hidden=true;drag=null;$('panel').hidden=false;$('pause').disabled=true;$('hint').hidden=true;
  $('title').textContent='وقفة صغيرة';$('desc').textContent='الكورتاج يستنّاك';$('go').textContent='كمّل الطريق'
 }
 $('pause').onclick=pause;
 $('go').onclick=()=>{
- mode='play';$('panel').hidden=true;$('pause').disabled=false;$('hint').hidden=s>30;
+ mode='play';$('dock').hidden=false;$('panel').hidden=true;$('pause').disabled=false;$('hint').hidden=s>30;
  try{ac=ac||new AudioContext();ac.resume();sound(510)}catch{}
 };
 document.onvisibilitychange=()=>{if(document.hidden)pause()};
