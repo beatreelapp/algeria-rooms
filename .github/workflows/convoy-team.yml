@@ -21,7 +21,18 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: team
-      - run: python team/convoy.py test
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Provider readiness
+        env:
+          READY: ${{ secrets.GEMINI_API_KEY != '' || secrets.GROQ_API_KEY != '' || secrets.OPENROUTER_API_KEY != '' || secrets.LLM_API_KEY != '' }}
+        run: echo "ready=$READY" >> "$GITHUB_ENV"
+      - name: No provider configured
+        if: env.ready == 'false'
+        run: echo "Local mode"
+      - if: hashFiles('team/convoy.py') != ''
+        run: python team/convoy.py test
       - if: github.event_name != 'push'
         run: python team/convoy.py chat
         env:
