@@ -392,7 +392,7 @@ function sound(hz){
  let o=ac.createOscillator(),v=ac.createGain();o.frequency.value=hz;o.type='triangle';v.gain.value=.18;v.gain.exponentialRampToValueAtTime(.001,ac.currentTime+.36);o.connect(v).connect(ac.destination);o.start();o.stop(ac.currentTime+.37)
 }
 // Fixed-size display pool. Store only colour indices for the rest of the convoy.
-const detached=car(colors[0]);detached.visible=false;let fly=0,flySide=1;
+const detached=car(colors[0]);detached.visible=false;
 const convoy=[1,0],missing=[],cars=[car(0xffffff,true),...Array.from({length:7},()=>car(colors[0]))];
 const key='dz.convoy.live.best.1',clamp=T.MathUtils.clamp;
 let best=3,s=0,lane=0,goal=0,drag,ac,mode='intro',flash=0,bump=0;
@@ -433,7 +433,69 @@ function place(e){
  move(e.g,e.d,e.l)
 }
 events.forEach(place);
+let chase=null,drift=0;
+const rescue=new T.Sprite(signs[1]);rescue.scale.setScalar(1.7);detached.add(rescue);
+const rolling=detached.children[0],pivot=new T.Group();
+detached.add(pivot);pivot.position.y=.69;pivot.add(rolling);rolling.position.y=-.69;
+function startChase(delay=0){
+ if(chase||!missing.length||events.some(e=>e.back&&!e.hit))return;
+ const lost=missing[0];
+ rolling.geometry=paletteCars[lost.color??lost];
+ chase={t:-delay,side:lane>0?-1:1,from:lane};
+}
+function pursue(dt){
+ if(!chase)return;
+ const c=chase;c.t+=dt;
+ if(c.t<0)return;
+ const t=c.t,x=c.side*3.35;
+ if(t>=1.8&&t<3.6&&Math.abs(lane-x)<1.36){
+  chase=null;
+  collect({back:true,d:s+1.6,l:x});hud();assignRecovery();
+  notice('لحقت بيك! رجّعتها للموكب',940)
+ }else if(t>=3.9){
+  chase=null;assignRecovery()
+ }
+}
+function drawChase(){
+ detached.visible=!!chase&&chase.t>=0;
+ if(!detached.visible)return;
+ const {t,side,from}=chase;
+ const u=Math.min(1,t/.85),v=clamp((t-.85)/1.2,0,1);
+ const x=T.MathUtils.lerp(from,side*3.35,u*(2-u));
+ const d=-4.9-2.8*u+9.3*v*v*(3-2*v);
+ move(detached,s+d,x);
+ detached.rotation.y+=side*.35*Math.sin(u*Math.PI);
+ pivot.rotation.z=side*2*Math.PI*u;
+ pivot.position.y=.69+7.5*u*(1-u)+.28*Math.sin(Math.PI*clamp((t-.85)/.26,0,1));
+ rescue.visible=t>.85;rescue.position.y=2.8+.16*Math.sin(t*9);
+ detached.scale.setScalar(clamp((3.9-t)/.3,0,1))
+}
+// Ground marks are recycled and fade without accumulating scene objects.
+const tracks=Array.from({length:28},()=>{
+ const m=new T.Mesh(new T.PlaneGeometry(.17,1.05),new T.MeshBasicMaterial({transparent:true,depthWrite:false,color:0x151526}));
+ m.visible=false;scene.add(m);return m
+});
+let trackIndex=0,lastTrack=-1;
+function slide(dt,oldL){
+ const bend=Math.sin(pose(s+6)[2]-pose(s-6)[2]);
+ const target=clamp(bend*.61-(lane-oldL)/Math.max(.001,dt)*.027,-.43,.43);
+ drift+=(target-drift)*(1-Math.exp(-7*dt));
+ if(Math.abs(drift)>.115&&s-lastTrack>.56){
+  lastTrack=s;
+  for(const side of [-1,1]){
+   const m=tracks[trackIndex++%tracks.length],p=pose(s-1.42,lane+side*.78+Math.sin(drift)*1.4);
+   m.position.set(p[0],.028,p[1]);m.rotation.set(-Math.PI/2,p[2]+drift,0,'YXZ');
+   m.userData.start=s;m.visible=true
+  }
+ }
+ for(const m of tracks)if(m.visible){
+  m.material.opacity=.52*(1-(s-m.userData.start)/11);
+  if(m.material.opacity<=0)m.visible=false
+ }
+}
+
 function assignRecovery(){
+ if(chase)return;
  // Reserve the first reachable pickup ahead, even when it was spawned before the crash.
  if(!missing.length||events.some(e=>e.back&&!e.hit&&e.d>s-2))return;
  const e=events.filter(e=>e.good&&!e.hit&&e.d>s+9).sort((a,b)=>a.d-b.d)[0];
@@ -484,7 +546,7 @@ function contact(e){
   notice(e.back?'رجعت للموكب!  +١':convoy.length+1>best?'رقم قياسي جديد!':'انضمّت سيارة  +١',e.back?990:760)
  }else{
   bump=.46;
-  if(convoy.length){const lost=convoy.pop();missing.push(lost);detached.children[0].geometry=paletteCars[lost.color??lost];fly=.85;flySide=lane>0?-1:1;notice('انفصلت سيارة! اتبع السهم الذهبي',116)}
+  if(convoy.length){const lost=convoy.pop();missing.push(lost);startChase();notice('اتجه للسيارة بالسهم الذهبي',116)}
   else notice('كمّل، لمّ الكورتاج من جديد!',108)
  }
  hud();assignRecovery()
@@ -632,7 +694,7 @@ function scatter(n){
   const m=convoy.pop();missing.push(m);
   if(i<gift.n)scattered[i].children[0].geometry=paletteCars[m.color??m]
  }
- if(total){$('msg').textContent='انفصلت '+total+' 🚗';flash=1.1;hud();assignRecovery()}
+ if(total){startChase(gift.id===4?1.8:1.32);$('msg').textContent='انفصلت '+total+' 🚗';flash=1.1;hud();assignRecovery()}
 }
 function giftTick(dt){
  if(!gift){if(giftQueue.length)activateGift(giftQueue.shift());return}
@@ -671,7 +733,7 @@ function giftDraw(){
   const angle=i*2.4+8*t,side=i%2?-1:1;
   move(g,s-5-i*1.6+(a.id===4?Math.cos(angle)*3:0),a.id===4?Math.sin(angle)*(2+3*t):side*6*t);
   g.position.y=Math.sin(t*Math.PI)*(a.id===4?5:1.7);
-  g.rotation.y+=t*8*side;g.scale.setScalar((a.id===5?.42:1)*Math.min(1,3*(1-t)))
+  g.rotation.z=side*Math.PI*2*t;g.rotation.y+=t*8*side;g.scale.setScalar((a.id===5?.42:1)*Math.min(1,3*(1-t)))
  })
 }
 const sparkle=document.createElement('canvas'),ink=sparkle.getContext('2d');
@@ -706,7 +768,7 @@ function liveEvent({type,giftIndex,name,avatar,icon,text,id,count=1}){
   if(pickup)pickup.slot++;convoy.unshift(member);notice('مرحبا '+member.name+'  +١',805);hud()
  }else if(type==='share'){
   if(honk<=0)horns();honk=.8;
-  const lost=missing.shift();
+  const lost=missing.shift();chase=null;
   if(lost!==undefined){
    if(pickup)pickup.slot++;convoy.unshift(lost);
    for(const e of events)if(e.back&&!e.hit){e.hit=true;e.back=false}
@@ -763,7 +825,7 @@ function tick(dt){
  giftTick(dt);
  for(let i=Math.floor(old*4)+1;i<=s*4;i++)trail[i%256]=T.MathUtils.lerp(oldL,lane,(i/4-old)/(s-old));
  if(flash>0&&(flash-=dt)<=0)$('msg').textContent='';
- fly=Math.max(0,fly-dt);bump=Math.max(0,bump-dt);
+ slide(dt,oldL);pursue(dt);bump=Math.max(0,bump-dt);
  if(s>30)$('hint').hidden=true;
  for(const e of events){
   if(!e.hit&&Math.abs(e.d-s)<(e.good?2.45:1.55)&&Math.abs(e.l-lane)<(e.good?1.95:1.72))contact(e);
@@ -790,14 +852,14 @@ function draw(){
    g.scale.setScalar(1-.24*arc)
   }else{move(g,d,x);g.scale.setScalar(1)}
   g.rotation.z=i?0:clamp((lane-goal)*.018,-.08,.08)+bump*.32*Math.sin(24*bump);
+  g.rotation.y+=i?.4*Math.sin(pose(d+5)[2]-pose(d-5)[2]):drift;
   if(gift?.id===1)g.rotation.y+=.27*Math.sin(gift.t*6-i);
   if(!i&&gift?.id===2)g.rotation.y+=Math.PI*2*(1-Math.cos(Math.PI*gift.t/gift.len));
   if(gift?.id===5)g.scale.multiplyScalar(1-.58*Math.min(1,3*gift.t,3*(gift.len-gift.t)));
-  if(!i)g.position.y=.48*Math.sin(bump/.46*Math.PI)
+  if(!i){const airtime=bump/.46;g.position.y=3.4*airtime*(1-airtime)}
  });
  giftDraw();
- detached.visible=fly>0;
- if(fly>0){const t=1-fly/.85;move(detached,s-5.25-9*t,lane*(1-t)+flySide*5*t);detached.rotation.y+=flySide*t*3;detached.position.y=.6*Math.sin(t*Math.PI);detached.scale.setScalar(1-t*t)}
+ drawChase();
  const [x,z,a]=pose(s),wide=camera.aspect>1,offset=wide?10:14;
  const h=wide?20:clamp(12.5/camera.aspect,20,31);
  camera.position.set(x+Math.sin(a)*offset,h,z+Math.cos(a)*offset);
