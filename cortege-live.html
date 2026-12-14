@@ -65,17 +65,74 @@ body.gifting #msg{top:calc(112px + env(safe-area-inset-top));font-size:13px}
 </style>
 <div id="sender" hidden></div>
 <div id="giftNote" hidden></div>
+<style>
+#settingsBtn{display:block;margin:14px auto 0;padding:9px 18px;font-size:15px}
+#studio{position:fixed;inset:0;z-index:30;background:#071527f7;color:#eef6ff;overflow:auto;overscroll-behavior:contain;padding:0 12px 70px;font-size:15px;line-height:1.55}
+#studio,#studio *{touch-action:pan-y;user-select:text}
+#studio main{max-width:550px;margin:auto}
+#studio button,#studio label.file{display:inline-block;cursor:pointer;background:#20405b;border-radius:12px;border:1px solid #ffffff20;font:bold 14px Tahoma,Arial;padding:11px 12px;margin:3px;color:white}
+#studio .gold{background:#ffcf47;color:#12243a}
+#studio nav{position:sticky;top:0;background:#071527;padding:12px 0;z-index:1;display:flex;align-items:center;justify-content:space-between}
+#studio article{border-radius:18px;background:#122940;padding:13px;margin:9px 0}
+#studio input:not([type=checkbox]),#studio select{width:100%;padding:10px;font:16px Arial;color:white;border:1px solid #42627c;background:#07182b;border-radius:11px;margin:5px 0;touch-action:auto}
+#studio input[type=range]{touch-action:pan-y}
+#studio summary{cursor:pointer;padding:7px;color:#ffe08b}
+#studio small{color:#bccee0;display:block;margin:6px}
+#studio a,#studio output{color:#7dfade}
+#studio img,#giftList img,#legend img,#sender i img{width:30px;height:30px;border-radius:8px;object-fit:contain;vertical-align:middle}
+#sender i img{width:21px;height:21px}
+#legend{display:flex;justify-content:space-around;pointer-events:none;background:#071526cf;border-radius:12px;padding:4px 0;font:700 11px Arial;text-align:center}
+#legend span{display:block;font-size:19px;height:31px}
+#legend div{flex:1}
+#giftNote img.gicon{object-fit:contain}
+#studio #result:empty{display:none}#studio #result{pointer-events:none;display:block;position:sticky;bottom:0;background:#091828;padding:7px}
+#studio input[type=file]{display:none}
+#studio .row{display:flex;align-items:center;gap:6px}
+#studio .row span{font-size:26px}
+#studio #health{display:block;margin:6px}
+</style>
+<div id="studio" hidden><main>
+<nav><strong>استوديو الكورتاج</strong><button class="gold" id="backGame">رجوع للعبة</button></nav>
+<article><details open><summary>الربط مع TikFinity</summary>
+<small>على الكمبيوتر شغّل تطبيق TikFinity واربطه بحساب البث. إذا تلعب هنا على نفس الكمبيوتر اضغط «اتصال مباشر».</small>
+<button id="direct">اتصال مباشر</button><button id="unlink">فصل</button>
+<small>للهاتف افتح <a href="convoy-bridge.html" target="_blank" rel="noopener">صفحة الكمبيوتر</a> على الكمبيوتر واتركها مفتوحة. اكتب رمزها قبل مشاركة الشاشة. يستخدم الربط PeerJS وقد يتطلب نفس شبكة الواي فاي.</small>
+<div class="row"><input id="pin" inputmode="numeric" placeholder="رمز الكمبيوتر الخاص" autocomplete="off" type="password"><button id="pair" style="min-width:105px">ربط الهاتف</button></div>
+<output id="health">غير متصل</output><small id="seen">بانتظار تفاعل من البث</small>
+<label><input id="clean" type="checkbox"> وضع البث • عرض الهدايا وإخفاء أزرار التجربة</label>
+<small>بعد الاقتران ابدأ اللعب وجرّب زر الوردة من الكمبيوتر. ثم اطلب تعليقًا حقيقيًا وتحقق من العداد. الاتصال لا يبدأ بث الشاشة. التفاعلات أثناء التوقف لا تلعب تلقائيًا.</small>
+</details></article>
+<article><summary>الهدايا والأصوات</summary>
+<select id="slot"></select><div id="giftEdit">
+<div class="row"><span id="iconView"></span><input id="mapKey" placeholder="رقم الهدية أو اسمها كما يصل" maxlength="70"></div>
+<button id="saveMap" class="gold">حفظ الربط</button><button id="learn">استخدم آخر هدية</button>
+<small>الاسم أو الرقم يحدّد التفاعل. الصورة للعرض فقط. الأسماء الأولية أمثلة. عدّلها حسب بثك. كل سلسلة متّصلة تُحسب مرة عند اكتمالها.</small>
+<label class="file">🖼 صورة من الهاتف<input id="artFile" type="file" accept="image/*"></label><button id="clearArt">الصورة الأصلية</button></div>
+<p id="track"></p>
+<label class="file">♫ اختر صوتًا<input id="songFile" type="file" accept="audio/*,.mp3,.wav,.m4a,.ogg"></label>
+<button id="playSong">اسمع</button><button id="clearSong">الصوت الأصلي</button>
+<small>حتى 12 ميغابايت. اختر بداية المقطع بالثواني. يُشغّل جزء قصير عند التفاعل.</small>
+<input id="fromSec" type="number" step=".1" min="0" value="0" aria-label="بداية الصوت بالثواني">
+<label>مستوى الصوت <input id="volume" type="range" min="0" max="100"></label>
+<button id="tryIt" class="gold">جرّب التفاعل في اللعبة</button></article>
+<article><details><summary>النسخ الاحتياطي ودليل التشغيل</summary>
+<small>تُحفظ الملفات في هذا المتصفح على هذا الجهاز. صدّر نسخة قبل مسح البيانات أو نقلها إلى جهاز آخر. الاستيراد يستبدل إعداداتك. استخدم أصواتًا وصورًا تملك إذن بثها.</small>
+<button id="backup">تنزيل نسخة</button><label class="file">استرجاع نسخة<input type="file" id="restore" accept=".json,application/json"></label>
+<small>التكبيس يشحن النيترو. الفولو يضيف سيارة. المشاركة تستعيد سيارة. اكتب اسم الوجهة للتصويت بين العاصمة ووهران والجلفة. لتغيير هدية أوقف اللعبة وافتح الاستوديو، واختر التأثير ثم اكتب اسم الهدية أو رقمها واحفظ. عند فقد الاتصال افصل ثم أعد الربط.</small>
+</details></article>
+<output id="result" role="status"></output>
+</main></div>
 <div id="dock" hidden>
-<div id="giftList" hidden><label><span id="zLabel">♫ غيّر زغرودة الوردة</span><input id="zagh" type="file" accept="audio/*" hidden></label></div><div id="options" hidden></div>
+<div id="giftList" hidden><label id="editShortcut">⚙ تعديل الهدايا والأصوات</label></div><div id="options" hidden></div>
 <div id="status"><span>تجربة</span>·<span id="city">العاصمة</span><span id="distance"></span>· <span id="power">نيترو 0/10</span><div id="meter"><div id="fuel"></div></div></div>
-<div id="bar"><button id="like">♥ كبّس</button><button id="follow">＋ فولو</button><button id="share">📣 شارك</button><button id="vote">صوّت</button><button id="giftBtn">🎁 هدايا</button></div>
+<div id="legend" hidden></div><div id="bar"><button id="like">♥ كبّس</button><button id="follow">＋ فولو</button><button id="share">📣 شارك</button><button id="vote">صوّت</button><button id="giftBtn">🎁 هدايا</button></div>
 </div>
 <div id="shade"></div>
 <header><div>الموكب <b id="score">3</b></div><div>الرقم القياسي <b id="best">3</b></div><button id="pause" aria-label="توقيف مؤقت" disabled><svg width="20" height="20" fill="white"><rect x="3" y="2" width="5" height="16" rx="1"/><rect x="12" y="2" width="5" height="16" rx="1"/></svg></button></header>
 <div id="msg"></div>
 <section id="panel"><h1 id="title">الكورتاج المجنون</h1>
 <p id="desc">اسحب يمين ويسار واجمع السيارات بعلامة +<br>تفادى الحفر واسترجع سياراتك عند السهم الذهبي</p>
-<button id="go" disabled>جاري التحميل…</button></section>
+<button id="go" disabled>جاري التحميل…</button><button id="settingsBtn">⚙ الأصوات والهدايا · ربط اللايف</button></section>
 <footer id="hint" hidden>‹  اسحب يمين ويسار  ›</footer>
 <script>
 window.onerror=()=>{document.getElementById('panel').hidden=false;document.getElementById('desc').textContent='تعذّر تشغيل اللعبة. تأكد من الاتصال ودعم المتصفح لـ WebGL.';Object.assign(document.getElementById('go'),{disabled:false,textContent:'إعادة المحاولة',onclick:()=>location.reload()})}
@@ -560,15 +617,16 @@ const recordings={"nice":"SUQzBAAAAAAAIlRTU0UAAAAOAAADTGF2ZjYxLjcuMTAzAAAAAAAAAA
 const clips={},voices={};
 function prepareSounds(){
  for(const [key,data] of Object.entries(recordings)){
+  if(cfg[sounds.indexOf(key)]?.audio)continue;
   clips[key]??=ac.decodeAudioData(Uint8Array.from(atob(data),c=>c.charCodeAt(0)).buffer).catch(()=>null)
  }
 }
 async function perform(key){
  if(!ac)return;
- const buffer=key==='rose'&&zagh?zagh:await clips[key];
+ const row=cfg[sounds.indexOf(key)],buffer=await trackBuffer(key);
  if(!buffer||mode!=='play')return;
  const t=ac.currentTime;
- if(key==='nice'&&voices[key]){
+ if((key==='nice'||key==='rose')&&voices[key]){
   const old=voices[key];
   old.gain.gain.setTargetAtTime(0,t,.008);old.source.stop(t+.035);
   delete voices[key]
@@ -576,7 +634,7 @@ async function perform(key){
  if(voices[key]){
   if(key==='like'){
    const v=voices[key];
-   v.gain.gain.cancelScheduledValues(t);v.gain.gain.setTargetAtTime(.82,t,.02);
+   v.gain.gain.cancelScheduledValues(t);v.gain.gain.setTargetAtTime(row.vol/100,t,.02);
    v.gain.gain.setTargetAtTime(0,t+.75,.065);v.source.stop(t+1.12)
   }
   return
@@ -585,10 +643,10 @@ async function perform(key){
  source.buffer=buffer;source.connect(gain).connect(ac.destination);
  voices[key]={source,gain};
  source.onended=()=>{if(voices[key]?.source===source)delete voices[key]};
- gain.gain.value=key==='rose'&&zagh?.28:.82;
- source.loop=key==='like';source.start();
+ gain.gain.value=row.vol/100;
+ source.loop=key==='like';source.loopStart=row.start<buffer.duration?row.start:0;source.start(0,source.loopStart);
  if(source.loop){gain.gain.setTargetAtTime(0,t+.75,.065);source.stop(t+1.12)}
- else source.stop(t+Math.min(key==='slide'?3.6:3.1,buffer.duration))
+ else source.stop(t+Math.min(gifts[sounds.indexOf(key)]?.[3]||3.1,buffer.duration))
 }
 function stopSounds(){
  for(const v of Object.values(voices))v.source.stop();
@@ -648,7 +706,7 @@ for(const side of [-1,1]){
 }
 truck.add(shadow.clone());truck.visible=false;bake();
 scattered.forEach(g=>g.visible=false);
-let gift=null,zagh=null,slip=0;
+let gift=null,slip=0;
 const menu=$('giftList'),note=$('giftNote');
 gifts.forEach(([emoji,name,effect],i)=>{
  const b=document.createElement('button'),em=document.createElement('strong');
@@ -657,13 +715,7 @@ gifts.forEach(([emoji,name,effect],i)=>{
  menu.insertBefore(b,menu.lastElementChild)
 });
 $('giftBtn').onclick=()=>{menu.hidden=!menu.hidden;$('options').hidden=true};
-$('zagh').onchange=async e=>{
- const file=e.target.files[0];if(!file)return;
- try{
-  if(!ac||file.size>12000000)throw Error();
-  zagh=await ac.decodeAudioData(await file.arrayBuffer());$('zLabel').textContent='✓ زغرودة جاهزة • تغيير'
- }catch{$('zLabel').textContent='جرّب ملف صوت أقصر من 12 ميغا'}
-};
+$('editShortcut').onclick=()=>{pause();$('settingsBtn').click()};
 const sender=$('sender'),anchor=new T.Vector3();
 function setSender(data,id){
  const name=String(data.name||'مشاهد').slice(0,14);
@@ -675,7 +727,7 @@ function setSender(data,id){
   img.src=data.avatar
  }
  const label=document.createElement('small');label.textContent=name;label.dir='auto';
- const emblem=document.createElement('i');emblem.textContent=gifts[id][0];
+ const emblem=document.createElement('i');setIcon(emblem,id);
  sender.replaceChildren(face,label,emblem);
 }
 function trackSender(){
@@ -704,10 +756,9 @@ function activateGift(data){
  if(/^https:\/\//.test(data.avatar||'')){
   const img=new Image();img.referrerPolicy='no-referrer';img.onerror=()=>img.replaceWith(icon);img.src=data.avatar;note.append(img)
  }else note.append(icon);
- note.append(String(data.name||'مشاهد').slice(0,12)+'  '+gifts[id][0]+' '+gifts[id][2]);
+ const pic=document.createElement('span');setIcon(pic,id);note.append(String(data.name||'مشاهد').slice(0,12),pic,gifts[id][2]);
  note.hidden=false;document.body.classList.add('gifting');
- if(id===0)perform('rose');
- if(id===1)perform('slide');
+ perform(sounds[id]);
  if(id===0)scatter(1);
  if(id===3)move(truck,gift.d,gift.lane);
 }
@@ -782,12 +833,12 @@ function liveEvent({type,giftIndex,name,avatar,icon,text,id,count=1}){
  if(type==='gift'){
   if(!Number.isInteger(giftIndex)||!gifts[giftIndex])return;
   const data={giftIndex,name,avatar,icon};
-  if(gift||giftQueue.length){if(giftQueue.length<12)giftQueue.push(data)}else activateGift(data);
+  if(gift||giftQueue.length){if(giftQueue.length<12)giftQueue.push(data);else notice("طابور الهدايا ممتلئ")}else activateGift(data);
  }else if(type==='like'){
   const n=clamp(Math.floor(Number(count)||1),1,100);
   perform('like');charge=Math.min(10,charge+n);
   if(charge===10){charge=0;boost=3;notice('نيترو! 🔥',920)}
- }else if(type==='follow'){
+ }else if(type==='follow'){perform('follow');
   const member={color:(convoy.length+2)%5,name:String(name||'متابع').slice(0,14),avatar,icon};
   if(pickup)pickup.slot++;convoy.unshift(member);notice('مرحبا '+member.name+'  +١',805);hud()
  }else if(type==='share'){
@@ -918,6 +969,203 @@ function frame(t){
  if(mode==='play'){tick(dt);draw()}
  requestAnimationFrame(frame)
 }
+const sounds=['rose','slide','spin','truck','storm','crown','like','share','nice','follow'];
+const defaults=['Rose','Heart','Doughnut','Sunglasses','Gift Box','Crown'];
+const cfg=sounds.map((k,i)=>({match:defaults[i]||'',vol:82,start:0}));
+const labels=gifts.map(g=>g[2]).concat(['التكبيس','المشاركة','جمع سيارة','متابعة جديدة']);
+let db,previewVoice,lastGift='',lastCount=0,net='تجربة',saving=0;
+const report=x=>$('result').textContent=x,idx=()=>Number($('slot').value);
+labels.forEach((v,i)=>$('slot').add(new Option((gifts[i]?.[0]||'♫')+' '+v,i)));
+function setIcon(el,i){
+ if(!cfg[i].art){el.textContent=gifts[i][0];return}
+ const img=new Image();img.className='gicon';img.src=cfg[i].art;img.alt=gifts[i][1];el.replaceChildren(img)
+}
+function paintStudio(){
+ const i=idx(),c=cfg[i];
+ $('giftEdit').hidden=i>=6;
+ if(i<6){$('mapKey').value=c.match;setIcon($('iconView'),i)}
+ $('track').textContent=c.filename|| (recordings[sounds[i]]?'الصوت المدمج':'لم تضف صوتًا بعد');
+ $('fromSec').value=c.start;$('volume').value=c.vol;
+ $('bar').hidden=$('clean').checked;$('legend').hidden=!$('clean').checked;
+ $('legend').replaceChildren();
+ gifts.forEach((g,j)=>{
+ const b=document.createElement('div'),v=document.createElement('span');setIcon(v,j);
+ b.append(v,document.createTextNode(g[2]));$('legend').append(b);
+ setIcon(menu.children[j].firstChild,j);menu.children[j].title=cfg[j].match
+ })
+}
+function save(){
+ paintStudio();
+ if(!db){report('تغيير مؤقت فقط. صدّر نسخة قبل الإغلاق');return}
+ try{
+ const tx=db.transaction('studio','readwrite');
+ tx.objectStore('studio').put({cfg,clean:$('clean').checked},'v1');
+ const k=++saving;tx.oncomplete=()=>{if(k===saving)report('✓ محفوظ على هذا الجهاز')};
+ tx.onabort=()=>report('مساحة الحفظ غير كافية. صدّر نسخة')
+ }catch{report('فشل الحفظ. صدّر نسخة')}
+}
+function installConfig(x){
+ if(!Array.isArray(x.cfg)||x.cfg.length!==10)throw Error();
+ const rows=x.cfg.map((v,i)=>{
+ if(!v||typeof v.match!=='string'||(i<6&&!v.match.trim())||!Number.isFinite(v.vol)||!Number.isFinite(v.start))throw Error();
+ if(v.art&&!/^data:image\/(jpeg|png|webp);base64,/.test(v.art))throw Error();
+ if(v.audio&&!/^data:audio\/[a-z0-9.+-]+;base64,/i.test(v.audio))throw Error();
+ return {match:v.match.slice(0,70),vol:clamp(v.vol,0,100),start:Math.max(v.start,0),audio:v.audio,art:v.art,filename:String(v.filename||'')}
+ });
+ cfg.splice(0,10,...rows);$('clean').checked=!!x.clean;
+ for(const k of sounds)delete clips[k];paintStudio()
+}
+try{
+ const openDB=indexedDB.open('dz-cortege-studio',1);
+ openDB.onupgradeneeded=()=>openDB.result.createObjectStore('studio');
+ openDB.onsuccess=()=>{db=openDB.result;const r=db.transaction('studio').objectStore('studio').get('v1');
+ r.onsuccess=()=>{if(r.result)installConfig(r.result)}}
+}catch{report('الحفظ غير متاح')}
+const decodeURL=url=>ac.decodeAudioData(Uint8Array.from(atob(url.split(',')[1]),x=>x.charCodeAt(0)).buffer);
+function readyAudio(){ac=ac||new AudioContext();ac.resume();prepareSounds()}
+function trackBuffer(key){
+ const row=cfg[sounds.indexOf(key)];
+ if(row?.audio)clips[key]??=decodeURL(row.audio).catch(()=>null);
+ return clips[key]
+}
+function stopSample(){if(previewVoice)previewVoice.stop();previewVoice=null}
+$('slot').onchange=()=>{stopSample();report('');paintStudio()};
+$('settingsBtn').onclick=()=>{$('studio').hidden=false;paintStudio()};
+$('backGame').onclick=()=>{stopSample();$('studio').hidden=true};
+$('clean').onchange=save;
+$('volume').oninput=()=>{cfg[idx()].vol=+$('volume').value};
+$('volume').onchange=save;
+$('fromSec').onchange=()=>{cfg[idx()].start=clamp(+$('fromSec').value||0,0,86400);save()};
+function normalized(x){return String(x||'').trim().toLowerCase()}
+$('saveMap').onclick=()=>{
+ const x=$('mapKey').value.trim(),i=idx();
+ if(!x||cfg.some((c,j)=>i!==j&&normalized(c.match)===normalized(x)))return report('اكتب اسماً أو رقماً غير مستعمل');
+ cfg[i].match=x;save()
+};
+$('learn').onclick=()=>{if(!lastGift)return report('لم تصل هدية حقيقية بعد');$('mapKey').value=lastGift;$('saveMap').click()};
+$('clearArt').onclick=()=>{delete cfg[idx()].art;save()};
+$('clearSong').onclick=()=>{
+ stopSample();let i=idx();delete cfg[i].audio;delete cfg[i].filename;cfg[i].start=0;delete clips[sounds[i]];save()
+};
+function fileAction(id,handle){
+ $(id).onchange=async e=>{
+ const f=e.target.files[0];if(!f)return;e.target.value='';
+ try{await handle(f,idx())}catch{report('تعذّرت قراءة الملف. راجع الحجم والصيغة')}
+ }
+}
+function readURL(file){return new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(file)})}
+fileAction('artFile',async(f,i)=>{
+ if(f.size>12000000)throw Error();
+ const img=new Image();img.src=await readURL(f);await img.decode();
+ const cv=document.createElement('canvas');cv.width=cv.height=128;
+ const scale=128/Math.max(img.width,img.height),w=img.width*scale,h=img.height*scale;
+ cv.getContext('2d').drawImage(img,(128-w)/2,(128-h)/2,w,h);cfg[i].art=cv.toDataURL();save()
+});
+fileAction('songFile',async(f,i)=>{
+ if(f.size>12000000)throw Error();
+ stopSample();readyAudio();const url=(await readURL(f)).replace(/^data:[^;]*;/,'data:audio/mpeg;');
+ const buf=await decodeURL(url);clips[sounds[i]]=Promise.resolve(buf);
+ Object.assign(cfg[i],{audio:url,filename:f.name,start:0});save()
+});
+$('playSong').onclick=async()=>{
+ stopSample();readyAudio();let i=idx(),buf=await trackBuffer(sounds[i]);
+ if(!buf||cfg[i].start>=buf.duration)return report('اختر صوتًا وبداية داخل مدته');
+ previewVoice=ac.createBufferSource();previewVoice.buffer=buf;const v=ac.createGain();v.gain.value=cfg[i].vol/100;
+ previewVoice.connect(v).connect(ac.destination);previewVoice.start(0,cfg[i].start,Math.min(5,gifts[i]?.[3]||3))
+};
+$('tryIt').onclick=()=>{
+ const i=idx();$('backGame').click();$('go').click();
+ if(i<6)liveEvent({type:'gift',giftIndex:i,name:'تجربة'});
+ else if(i===8)perform('nice');else $(sounds[i]).click()
+};
+$('backup').onclick=()=>{
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({cfg,clean:$('clean').checked})],{type:'application/json'}));
+ a.download='cortege-settings.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+};
+fileAction('restore',async f=>{
+ if(f.size>170000000)throw Error();
+ const x=JSON.parse(await f.text());if(confirm('استبدال الإعدادات بالنسخة المختارة؟')){installConfig(x);save()}
+});
+paintStudio();
+let peerLink,wire,retry,epoch=0;
+function health(msg,short){
+ $('health').textContent=msg;net=short;
+ $('status').firstElementChild.textContent=net+(lastCount?' · '+lastCount:'')
+}
+function unlink(){
+ epoch++;clearTimeout(retry);wire?.close();peerLink?.destroy();wire=peerLink=null;lastCount=0;
+ health('غير متصل','تجربة')
+}
+$('unlink').onclick=unlink;
+const seenIds=new Set(),recentFans=new Set();
+function incoming(packet){
+ if(!packet||typeof packet!=='object')return;
+ if('bridgeStatus' in packet)return health(packet.bridgeStatus?'الهاتف متصل بتطبيق TikFinity • انتظر تفاعلًا حقيقيًا':'الهاتف متصل والكمبيوتر ينتظر TikFinity',packet.bridgeStatus?'متصل':'انتظار');
+ if(packet.demoRose){
+  $('seen').textContent='✓ وصل اختبار الكمبيوتر. هذا ليس تفاعلاً حقيقيًا';
+  if(mode==='play')liveEvent({type:'gift',giftIndex:0,name:'اختبار الربط'});return
+ }
+ const type=packet.event,d=packet.data;
+ if(!['gift','like','share','follow','chat'].includes(type)||!d)return;
+ const user=d.user||d, id=String(user.userId||user.uniqueId||d.userId||d.uniqueId||'');
+ const ev={type,id,name:String(user.nickname||user.uniqueId||d.nickname||'مشاهد').slice(0,20),avatar:String(user.profilePictureUrl||user.profilePicture?.urlList?.[0]||d.profilePictureUrl||'').slice(0,2048),text:String(d.comment||'').trim(),count:Number(d.likeCount)||1};
+ if(type==='gift'&&Number(d.giftType??d.gift?.gift_type)===1&&[0,false,'0','false'].includes(d.repeatEnd))return;
+ const uid=d.msgId||d.common?.msgId;
+ if(uid&&String(uid)!=='0'){
+  const token=type+uid;if(seenIds.has(token))return;seenIds.add(token);if(seenIds.size>800)seenIds.delete(seenIds.values().next().value)
+ }
+ let detail='';
+ if(type==='gift'){
+  const gid=String(d.giftId||d.gift?.id||''),gn=String(d.giftName||d.gift?.name||'');
+  lastGift=gid||gn;ev.giftIndex=cfg.slice(0,6).findIndex(c=>gid&&gid===c.match);
+  if(ev.giftIndex<0)ev.giftIndex=cfg.slice(0,6).findIndex(c=>normalized(gn)===normalized(c.match));
+  detail=' '+gn+' '+gid+(ev.giftIndex<0?' • غير مرتبطة':' • '+labels[ev.giftIndex]);
+  if(ev.giftIndex<0&&mode==='play')notice('هدية غير مربوطة '+gn.slice(0,18))
+ }
+ lastCount++;$('seen').textContent='وصل '+lastCount+' • '+type+detail;
+ $('status').firstElementChild.textContent=net+' · '+lastCount;
+ if(mode!=='play')return;
+ if(type==='follow'&&id){
+  if(recentFans.has(id))return;recentFans.add(id);if(recentFans.size>5000)recentFans.delete(recentFans.values().next().value)
+ }
+ if(type==='chat')ev.text=({'1':'العاصمة','2':'وهران','3':'الجلفة','الجزائر':'العاصمة'})[ev.text]||ev.text;
+ liveEvent(ev)
+}
+$('direct').onclick=()=>{
+ unlink();const version=epoch;
+ function start(){
+  if(version!==epoch)return;
+  health('انتظار TikFinity على هذا الكمبيوتر','انتظار');
+  try{const ws=wire=new WebSocket('ws://localhost:21213/');
+  ws.onopen=()=>{if(epoch===version)health('متصل بالتطبيق • انتظر تفاعلًا حقيقيًا','متصل')};
+  ws.onmessage=e=>{if(epoch===version)try{incoming(JSON.parse(e.data))}catch{}};
+  ws.onclose=()=>{if(epoch===version){health('تعذّر الاتصال. شغّل التطبيق واسمح بالاتصال المحلي. سأعيد المحاولة','انقطع');retry=setTimeout(start,4000)}}
+  }catch{health('المتصفح منع الاتصال المحلي','تعذّر')}
+ }
+ start()
+};
+$('pair').onclick=()=>{
+ const pin=$('pin').value.replace(/\s/g,'');if(!/^\d{12}$/.test(pin))return health('الرمز 12 رقمًا','تحقق');
+ unlink();$('pin').value='';const version=epoch;
+ health('جارٍ ربط الهاتف…','انتظار');
+ function fail(){if(version===epoch){unlink();health('تعذر الربط. تأكد من الشبكة والرمز ثم أعد المحاولة','انقطع')}}
+ retry=setTimeout(fail,25000);
+ function link(){
+  if(version!==epoch)return;
+  const peer=peerLink=new Peer({debug:0});
+  peer.on('error',fail);peer.on('open',()=>{
+   if(version!==epoch)return;
+   const ch=wire=peer.connect('dzconvoy-'+pin,{reliable:true});
+   ch.on('data',data=>{if(version===epoch)incoming(data)});
+   ch.on('open',()=>{if(version===epoch){clearTimeout(retry);health('ارتبط الهاتف بالكمبيوتر','مرتبط')}});
+   ch.on('close',fail);ch.on('error',fail)
+  })
+ }
+ if(window.Peer)return link();
+ const lib=document.createElement('script');lib.crossOrigin='anonymous';lib.integrity='sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhrZMi/dwczu';
+ lib.src='https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js';lib.onload=link;lib.onerror=fail;document.head.append(lib)
+};
+
 hud();draw();addEventListener('resize',draw);requestAnimationFrame(frame);
 $('go').textContent='انطلق';$('go').disabled=false;
 </script></body></html>
