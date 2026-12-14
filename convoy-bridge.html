@@ -1,13 +1,13 @@
 <!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ربط الكورتاج</title>
-<style>body{background:#071526;color:#ecf6ff;font:18px/1.7 Tahoma,Arial;margin:6vh auto;padding:18px;max-width:570px}main{padding:24px;border-radius:26px;background:#102840}b{color:#61edcd}output{display:block;font:bold 34px monospace;letter-spacing:4px;color:#ffdb73;direction:ltr;text-align:center;padding:20px;background:#081d30;border-radius:17px}button{font:inherit;border:0;border-radius:12px;padding:8px 14px;background:#ffcd54;color:#071526;cursor:pointer}small{display:block;color:#aac6d8;margin:16px 0}#link{display:block;margin:12px 0;color:#ffab95}#link.online{color:#61edcd}button:disabled{opacity:.5}#renew{background:#d7eaff}</style>
+<style>body{background:#071526;color:#ecf6ff;font:18px/1.7 Tahoma,Arial;margin:6vh auto;padding:18px;max-width:570px}main{padding:24px;border-radius:26px;background:#102840}b{color:#61edcd}output{display:block;font:bold 34px monospace;letter-spacing:4px;color:#ffdb73;direction:ltr;text-align:center;padding:20px;background:#081d30;border-radius:17px}button{font:inherit;border:0;border-radius:12px;padding:8px 14px;background:#ffcd54;color:#071526;cursor:pointer}small{display:block;color:#aac6d8;margin:16px 0}#link{display:block;margin:12px 0;color:#ffab95}#link.online{color:#61edcd}button:disabled{opacity:.5}#renew{background:#d7eaff}#tests{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}#tests button{padding:7px 2px;font:bold 15px Arial;overflow-wrap:anywhere}#tests span{display:block;font-size:30px}#tests img{height:52px;width:52px;object-fit:contain}#tests small{color:#223047;margin:5px 0;font-size:13px}</style>
 <h1>ربط الهاتف بالكورتاج</h1>
 <main>١. شغّل TikFinity Desktop على هذا الكمبيوتر واربطه باللايف. اسمح بالاتصال المحلي إذا سأل المتصفح.<p id="tf">انتظار TikFinity…</p>
 ٢. من إعدادات اللعبة على الهاتف اختر «ربط الهاتف» وأدخل الرمز قبل بث الشاشة.
 <output id="code">…</output>
 <b id="link" role="status">جارٍ تجهيز الاتصال…</b>
 <small>الرمز خاص بك. اترك الصفحة مفتوحة خارج نافذة البث. يتم الاقتران عبر PeerJS وإرسال الأحداث مباشرة للهاتف. إعادة تحميل الصفحة تغيّر الرمز.</small>
-<button id="renew">رمز جديد</button> <button id="test" disabled>اختبر الوردة على الهاتف 🌹</button>
-<p id="receipt" role="status">نتيجة اختبار الوردة تظهر هنا</p><p id="info">لم يصل تفاعل حقيقي بعد • الاختبار لا يُحسب</p>
+<button id="renew">رمز جديد</button> <p>اختبر الهدايا على الهاتف مجاناً</p><div id="tests"></div>
+<p id="receipt" role="status">نتيجة اختبار الهدية تظهر هنا</p><p id="info">لم يصل تفاعل حقيقي بعد • الاختبار لا يُحسب</p>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js" crossorigin="anonymous" integrity="sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhrZMi/dwczu"></script>
 <script>
@@ -28,13 +28,24 @@ function listen(){
 }
 listen();
 let requested=0,alarm,latest=0;
-function testRose(){
- if(!phone?.open)return;
- requested=Date.now();$('receipt').textContent='أرسلت الوردة… أنتظر تأكيد الهاتف';
- clearTimeout(alarm);alarm=setTimeout(()=>{$('receipt').textContent='لم يؤكد الهاتف. افتح اللعبة المحدّثة في المقدمة وأعد الربط.'},6500);
- send({demoRose:true,serial:requested})
+const fallback=['🌹','❤️','🍩','🕶️','🎁','👑'].map((icon,i)=>({icon,name:['Rose','Heart','Doughnut','Sunglasses','Gift Box','Crown'][i],effect:['تفصل سيارة','انزلاق','دوران','شاحنة','حفرة عملاقة','تصغير وتفريق'][i]}));
+function renderTests(items=fallback,ready=false){
+ $('tests').replaceChildren();
+ items.forEach((g,i)=>{
+ const btn=document.createElement('button'),v=document.createElement('span'),label=document.createElement('small');
+ if(/^data:image\/(png|jpeg|webp);base64,/.test(g.icon)){const img=new Image();img.src=g.icon;v.append(img)}else v.textContent=g.icon;
+ label.textContent=g.effect;btn.append(v,document.createTextNode(g.name),label);btn.disabled=!ready&&(i!==0||!phone?.open);
+ btn.onclick=()=>testRose(i);$('tests').append(btn)
+ })
 }
-$('test').onclick=testRose;
+renderTests();
+function testRose(i=0){
+ if(!phone?.open)return;
+ requested=Date.now();$('receipt').textContent='أرسلت الهدية… أنتظر تأكيد الهاتف';
+ clearTimeout(alarm);alarm=setTimeout(()=>{$('receipt').textContent='لم يؤكد الهاتف. افتح اللعبة المحدّثة في المقدمة وأعد الربط.'},6500);
+ send(i===0?{demoRose:true,serial:requested}:{demoGift:true,index:i,serial:requested})
+}
+
 setInterval(()=>{
  if(!phone)return;
  if(!phone.open)return renew(true);
@@ -49,10 +60,11 @@ function answer(c,x){
  latest=Date.now();
  if(x.phoneState)$('link').className='online';
  if(x.phoneState)$('link').textContent=x.phoneState==='play'?'✓ الهاتف متصل • اللعبة تعمل':'الهاتف متصل • اضغط انطلق على الهاتف';
+ if(Array.isArray(x.catalog)&&x.catalog.length===6)renderTests(x.catalog,true);
  if(x.askRose)testRose();
  if(x.receipt&&x.serial===requested){
   clearTimeout(alarm);
-  $('receipt').textContent=({waiting:'✓ وصلت الوردة. اضغط انطلق على الهاتف لتشغيلها.',queued:'✓ وصلت الوردة وهي تنتظر انتهاء الهدية الحالية.',played:'✓ الهاتف أكّد تشغيل تأثير الوردة 🌹',full:'الطابور ممتلئ. أعد الاختبار لاحقًا.'})[x.receipt]||'وصل الاختبار'
+  $('receipt').textContent=({busy:'اضغط انطلق لتشغيل الاختبار السابق أولاً',waiting:'✓ وصلت الهدية. اضغط انطلق على الهاتف لتشغيلها.',queued:'✓ وصلت الهدية وهي تنتظر انتهاء الهدية الحالية.',played:'✓ الهاتف أكّد تشغيل تأثير الهدية',full:'الطابور ممتلئ. أعد الاختبار لاحقًا.'})[x.receipt]||'وصل الاختبار'
  }
 }
 let pin,active;
@@ -65,8 +77,8 @@ function renew(lost){
  const old=active;
  phone=null;active=null;clearTimeout(alarm);
  if(old)old.destroy();
- $('test').disabled=true;
- $('receipt').textContent='نتيجة اختبار الوردة تظهر هنا';
+ renderTests();
+ $('receipt').textContent='نتيجة اختبار الهدية تظهر هنا';
  $('link').className='';
  $('link').textContent='الهاتف غير متصل • جارٍ تجهيز رمز جديد…';
  $('code').value='…';
@@ -79,7 +91,7 @@ else{
  c.on('data',x=>answer(c,x));
  c.on('open',()=>{
  if(peer!==active||phone?.open){c.close();return}
- phone=c;$('link').className='online';latest=Date.now();$('test').disabled=false;$('link').textContent='✓ الهاتف متصل';$('code').value='••••';state()
+ phone=c;$('link').className='online';latest=Date.now();renderTests();$('link').textContent='✓ الهاتف متصل';$('code').value='••••';state()
  });
  function dropped(){if(phone===c)renew(true)}
  c.on('close',dropped);c.on('error',dropped)
