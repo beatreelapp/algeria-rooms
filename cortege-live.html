@@ -81,9 +81,11 @@ body.gifting #msg{top:calc(112px + env(safe-area-inset-top));font-size:13px}
 #studio a,#studio output{color:#7dfade}
 #studio img,#giftList img,#legend img,#sender i img{width:30px;height:30px;border-radius:8px;object-fit:contain;vertical-align:middle}
 #sender i img{width:21px;height:21px}
-#legend{display:flex;justify-content:space-around;pointer-events:none;background:#071526cf;border-radius:12px;padding:4px 0;font:700 11px Arial;text-align:center}
-#legend span{display:block;font-size:19px;height:31px}
-#legend div{flex:1}
+#legend{position:fixed;left:env(safe-area-inset-left,0px);top:50%;transform:translateY(-50%);z-index:4;display:flex;flex-direction:column;pointer-events:none;background:#071526bd;border-radius:0 12px 12px 0;padding:4px 3px;color:white;font:700 clamp(9px,1.55vh,12px)/1.2 Arial;text-align:center;gap:4px}
+#legend span{display:grid;place-items:center;font-size:min(4.5vh,30px);height:min(7vh,46px)}
+#legend span img{width:min(7vh,46px);height:min(7vh,46px)}
+#legend div{white-space:nowrap}
+@media(max-height:500px){#legend{font-size:0}#legend span,#legend span img{height:10vh;width:10vh}#legend span{font-size:7vh}}
 #giftNote img.gicon{object-fit:contain}
 #studio #result:empty{display:none}#studio #result{pointer-events:none;display:block;position:sticky;bottom:0;background:#091828;padding:7px}
 #studio input[type=file]{display:none}
@@ -96,11 +98,11 @@ body.gifting #msg{top:calc(112px + env(safe-area-inset-top));font-size:13px}
 <article><details open><summary>الربط مع TikFinity</summary>
 <small>على الكمبيوتر شغّل تطبيق TikFinity واربطه بحساب البث. إذا تلعب هنا على نفس الكمبيوتر اضغط «اتصال مباشر».</small>
 <button id="direct">اتصال مباشر</button><button id="unlink">فصل</button>
-<small>للهاتف افتح <a href="convoy-bridge.html?v=pair7" target="_blank" rel="noopener">صفحة الكمبيوتر</a> على الكمبيوتر واتركها مفتوحة. اكتب رمزها قبل مشاركة الشاشة. يستخدم الربط PeerJS وقد يتطلب نفس شبكة الواي فاي.</small>
+<small>للهاتف افتح <a href="convoy-bridge.html?v=gifts8" target="_blank" rel="noopener">صفحة الكمبيوتر</a> على الكمبيوتر واتركها مفتوحة. اكتب رمزها قبل مشاركة الشاشة. يستخدم الربط PeerJS وقد يتطلب نفس شبكة الواي فاي.</small>
 <div class="row"><input id="pin" inputmode="numeric" placeholder="رمز الكمبيوتر الخاص" autocomplete="off" type="password"><button id="pair" style="min-width:105px">ربط الهاتف</button></div>
 <button id="startHere" class="gold">▶ انطلق الآن</button><button type="button" data-screen>⛶ ملء الشاشة</button><button id="checkHere">🌹 ابدأ واختبر الربط</button>
 <output id="trial" role="status"></output><output id="health">غير متصل</output><small id="seen">بانتظار تفاعل من البث</small>
-<label><input id="clean" type="checkbox"> وضع البث • عرض الهدايا وإخفاء أزرار التجربة</label>
+<label><input id="clean" type="checkbox"> وضع البث • إخفاء أزرار التجربة</label>
 <small>بعد الاقتران اضغط «ابدأ واختبر الربط» هنا. لا تحتاج للعودة إلى الكمبيوتر. ثم اطلب تعليقًا حقيقيًا وتحقق من العداد. الاتصال لا يبدأ بث الشاشة. التفاعلات أثناء التوقف لا تلعب تلقائيًا.</small>
 </details></article>
 <article><summary>الهدايا والأصوات</summary>
@@ -123,10 +125,10 @@ body.gifting #msg{top:calc(112px + env(safe-area-inset-top));font-size:13px}
 </details></article>
 <output id="result" role="status"></output>
 </main></div>
-<div id="dock" hidden>
+<div id="legend" hidden></div><div id="dock" hidden>
 <div id="giftList" hidden><label id="editShortcut">⚙ تعديل الهدايا والأصوات</label></div><div id="options" hidden></div>
 <div id="status"><span>تجربة</span>·<span id="city">العاصمة</span><span id="distance"></span>· <span id="power">نيترو 0/10</span><div id="meter"><div id="fuel"></div></div></div>
-<div id="legend" hidden></div><div id="bar"><button id="like">♥ كبّس</button><button id="follow">＋ فولو</button><button id="share">📣 شارك</button><button id="vote">صوّت</button><button id="giftBtn">🎁 هدايا</button></div>
+<div id="bar"><button id="like">♥ كبّس</button><button id="follow">＋ فولو</button><button id="share">📣 شارك</button><button id="vote">صوّت</button><button id="giftBtn">🎁 هدايا</button></div>
 </div>
 <div id="shade"></div>
 <header><div>الموكب <b id="score">3</b></div><div>الرقم القياسي <b id="best">3</b></div><button id="pause" aria-label="توقيف مؤقت" disabled><svg width="20" height="20" fill="white"><rect x="3" y="2" width="5" height="16" rx="1"/><rect x="12" y="2" width="5" height="16" rx="1"/></svg></button></header>
@@ -974,14 +976,14 @@ el.onpointermove=e=>{
 el.onlostpointercapture=el.onpointerup=el.onpointercancel=e=>{if(drag?.id===e.pointerId)drag=null};
 function pause(){
  if(mode!=='play')return;
- mode='paused';sendState();stopSounds();sender.hidden=true;menu.hidden=true;sparkle.hidden=true;note.hidden=true;burst.hidden=true;$('dock').hidden=true;$('options').hidden=true;drag=null;$('panel').hidden=false;$('pause').disabled=true;$('hint').hidden=true;
+ mode='paused';sendState();stopSounds();sender.hidden=true;menu.hidden=true;sparkle.hidden=true;note.hidden=true;burst.hidden=true;$('legend').hidden=$('dock').hidden=true;$('options').hidden=true;drag=null;$('panel').hidden=false;$('pause').disabled=true;$('hint').hidden=true;
  $('title').textContent='وقفة صغيرة';$('desc').textContent='الكورتاج يستنّاك';$('go').textContent='كمّل الطريق'
 }
 $('pause').onclick=pause;
 $('go').onclick=()=>{
- mode='play';note.hidden=!gift;$('dock').hidden=false;$('panel').hidden=true;$('pause').disabled=false;$('hint').hidden=s>30;
+ mode='play';note.hidden=!gift;$('legend').hidden=$('dock').hidden=false;$('panel').hidden=true;$('pause').disabled=false;$('hint').hidden=s>30;
  try{readyAudio()}catch{}
- sendState();if(pendingRose){const test=pendingRose;pendingRose=null;receiveRose(test.serial)}
+ sendState();if(pendingRose){const test=pendingRose;pendingRose=null;receiveRose(test.serial,test.index)}
 };
 document.onvisibilitychange=()=>{if(document.hidden)pause()};
 onkeydown=e=>{
@@ -1011,7 +1013,7 @@ function paintStudio(){
  if(i<6){$('mapKey').value=c.match;setIcon($('iconView'),i)}
  $('track').textContent=c.filename|| (recordings[sounds[i]]?'الصوت المدمج':'لم تضف صوتًا بعد');
  $('fromSec').value=c.start;$('volume').value=c.vol;
- $('bar').hidden=$('clean').checked;$('legend').hidden=!$('clean').checked;
+ $('bar').hidden=$('clean').checked;
  $('legend').replaceChildren();
  gifts.forEach((g,j)=>{
  const b=document.createElement('div'),v=document.createElement('span');setIcon(v,j);
@@ -1020,7 +1022,7 @@ function paintStudio(){
  })
 }
 function save(){
- paintStudio();
+ paintStudio();sendGifts();
  if(!db){report('تغيير مؤقت فقط. صدّر نسخة قبل الإغلاق');return}
  try{
  const tx=db.transaction('studio','readwrite');
@@ -1047,7 +1049,7 @@ function installConfig(x){
      !rows.some(r=>normalized(r.match)===normalized(name))) rows[i].match=name;
  }
  cfg.splice(0,10,...rows);$('clean').checked=!!x.clean;
- for(const k of sounds)delete clips[k];paintStudio()
+ for(const k of sounds)delete clips[k];paintStudio();sendGifts()
 }
 try{
  const openDB=indexedDB.open('dz-cortege-studio',1);
@@ -1122,20 +1124,24 @@ fileAction('restore',async f=>{
 });
 paintStudio();
 let peerLink,wire,retry,epoch=0,pendingRose=null,echoTimer,lastPulse=0;
+function sendGifts(){
+ sendState({catalog:cfg.slice(0,6).map((r,i)=>({name:r.match,icon:r.art||gifts[i][0],effect:gifts[i][2]}))})
+}
 function sendState(extra={}){
  if(peerLink&&wire?.open)try{wire.send({phoneState:mode,...extra})}catch{}
 }
 function testReport(serial,receipt){
  clearTimeout(echoTimer);sendState({serial,receipt});
- const message={waiting:'وصلت الوردة 🌹 اضغط انطلق الآن',queued:'وصلت الوردة وتنتظر دورها',played:'✓ وصل اختبار الوردة من الكمبيوتر',full:'طابور الهدايا ممتلئ'}[receipt];
+ const message={busy:'شغّل الاختبار السابق أولاً',waiting:'وصلت الهدية اضغط انطلق الآن',queued:'وصلت الهدية وتنتظر دورها',played:'✓ وصل اختبار الهدية من الكمبيوتر',full:'طابور الهدايا ممتلئ'}[receipt];
  $('trial').textContent=message;
  if(mode==='play'){notice(message);flash=2.8}
 }
-function receiveRose(serial){
+function receiveRose(serial,index=0){
+ if(!Number.isInteger(index)||index<0||index>=6)return;
  if(mode!=='play'||!$('studio').hidden){
-  pendingRose={serial};testReport(serial,'waiting');return
+  if(pendingRose)return testReport(serial,'busy');pendingRose={serial,index};testReport(serial,'waiting');return
  }
- const data={giftIndex:0,name:'اختبار الربط',serial,trial:true};
+ const data={giftIndex:index,name:'اختبار الربط',serial,trial:true};
  if(gift||giftQueue.length){
   if(giftQueue.length>=12)return testReport(serial,'full');
   giftQueue.push(data);testReport(serial,'queued')
@@ -1171,6 +1177,7 @@ function incoming(packet){
  if(!packet||typeof packet!=='object')return;
  if(packet.ping){lastPulse=Date.now();sendState()}
  if('bridgeStatus' in packet){health(packet.bridgeStatus?'متصل بتطبيق TikFinity • انتظر تفاعلًا حقيقيًا':'الهاتف متصل والكمبيوتر ينتظر TikFinity',packet.bridgeStatus?'متصل':'انتظار');return}
+ if(packet.demoGift===true){receiveRose(packet.serial,packet.index);return}
  if(packet.demoRose){receiveRose(packet.serial);return}
  const type=packet.event,d=packet.data;
  if(!['gift','like','share','follow','chat'].includes(type)||!d)return;
@@ -1230,7 +1237,7 @@ $('pair').onclick=()=>{
    if(version!==epoch)return;
    const ch=wire=peer.connect('dzconvoy-'+pin,{reliable:true});
    ch.on('data',data=>{if(version===epoch)incoming(data)});
-   ch.on('open',()=>{if(version===epoch){clearTimeout(retry);sendState();health('ارتبط الهاتف بالكمبيوتر','مرتبط')}});
+   ch.on('open',()=>{if(version===epoch){clearTimeout(retry);sendGifts();health('ارتبط الهاتف بالكمبيوتر','مرتبط')}});
    ch.on('close',fail);ch.on('error',fail)
   })
  }
