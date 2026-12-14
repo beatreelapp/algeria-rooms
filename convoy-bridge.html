@@ -1,0 +1,47 @@
+<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ربط الكورتاج</title>
+<style>body{background:#071526;color:#ecf6ff;font:18px/1.7 Tahoma,Arial;margin:6vh auto;padding:18px;max-width:570px}main{padding:24px;border-radius:26px;background:#102840}b{color:#61edcd}output{display:block;font:bold 34px monospace;letter-spacing:4px;color:#ffdb73;direction:ltr;text-align:center;padding:20px;background:#081d30;border-radius:17px}button{font:inherit;border:0;border-radius:12px;padding:8px 14px;background:#ffcd54;color:#071526;cursor:pointer}small{display:block;color:#aac6d8;margin:16px 0}</style>
+<h1>ربط الهاتف بالكورتاج</h1>
+<main>١. شغّل TikFinity Desktop على هذا الكمبيوتر واربطه باللايف. اسمح بالاتصال المحلي إذا سأل المتصفح.<p id="tf">انتظار TikFinity…</p>
+٢. من إعدادات اللعبة على الهاتف اختر «ربط الهاتف» وأدخل الرمز قبل بث الشاشة.
+<output id="code">…</output>
+<b id="link">جارٍ تجهيز الاتصال…</b>
+<small>الرمز خاص بك. اترك الصفحة مفتوحة خارج نافذة البث. يتم الاقتران عبر PeerJS وإرسال الأحداث مباشرة للهاتف. إعادة تحميل الصفحة تغيّر الرمز.</small>
+<button id="test" disabled>جرّب ورودًا على الهاتف 🌹</button>
+<p id="info">لم يصل تفاعل بعد</p>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js" crossorigin="anonymous" integrity="sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhrZMi/dwczu"></script>
+<script>
+const $=id=>document.getElementById(id);
+let phone,ws,count=0;
+function send(x){if(phone?.open)phone.send(x)}
+function state(){const online=ws?.readyState===1;$('tf').textContent=online?'✓ متصل بتطبيق TikFinity • بانتظار الأحداث':'غير متصل بتطبيق TikFinity • إعادة المحاولة تلقائية';send({bridgeStatus:online})}
+function listen(){
+ try{ws=new WebSocket('ws://localhost:21213/')}catch{state();return}
+ ws.onopen=state;ws.onclose=()=>{state();setTimeout(listen,3500)};
+ ws.onmessage=e=>{
+ try{if(e.data.length>200000)return;const x=JSON.parse(e.data);
+ if(!['gift','like','share','chat','follow'].includes(x.event))return;
+ const d=x.data||{};
+ $('info').textContent=++count+' • '+x.event+' '+(d.giftName||'')+' '+(d.giftId||'');
+ send(x)}catch{}
+ }
+}
+listen();
+$('test').onclick=()=>send({demoRose:true});
+const pin=Array.from(crypto.getRandomValues(new Uint32Array(3)),n=>String(n%10000).padStart(4,'0')).join('');
+if(!window.Peer)$('link').textContent='تعذّر تحميل خدمة الربط. أعد فتح الصفحة.';
+else{
+ const peer=new Peer('dzconvoy-'+pin,{debug:0});
+ peer.on('open',()=>{$('code').value=pin.match(/..../g).join(' ');$('link').textContent='بانتظار الهاتف'});
+ peer.on('connection',c=>{
+ c.on('open',()=>{
+ if(phone?.open){c.close();return}
+ phone=c;$('test').disabled=false;$('link').textContent='✓ الهاتف متصل';$('code').value='••••';state()
+ });
+ function lost(){if(phone===c){phone=null;$('test').disabled=true;$('link').textContent='انقطع اتصال الهاتف. أعد الربط';$('code').value=pin.match(/..../g).join(' ')}}
+ c.on('close',lost);c.on('error',lost)
+ });
+ peer.on('disconnected',()=>{if(!peer.destroyed)setTimeout(()=>{if(peer.disconnected&&!peer.destroyed)peer.reconnect()},3000)});
+ peer.on('error',()=>{$('link').textContent='تعذر الاقتران. أعد تحميل الصفحة وجرّب مجددًا'})
+}
+</script></html>
