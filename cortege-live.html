@@ -66,7 +66,7 @@ body.gifting #msg{top:calc(112px + env(safe-area-inset-top));font-size:13px}
 <div id="sender" hidden></div>
 <div id="giftNote" hidden></div>
 <style>
-#settingsBtn{display:block;margin:14px auto 0;padding:9px 18px;font-size:15px}
+#panel [data-screen],#settingsBtn{display:block;margin:14px auto 0;padding:9px 18px;font-size:15px}
 #studio{position:fixed;inset:0;z-index:30;background:#071527f7;color:#eef6ff;overflow:auto;overscroll-behavior:contain;padding:0 12px 70px;font-size:15px;line-height:1.55}
 #studio,#studio *{touch-action:pan-y;user-select:text}
 #studio main{max-width:550px;margin:auto}
@@ -98,7 +98,7 @@ body.gifting #msg{top:calc(112px + env(safe-area-inset-top));font-size:13px}
 <button id="direct">اتصال مباشر</button><button id="unlink">فصل</button>
 <small>للهاتف افتح <a href="convoy-bridge.html?v=pair7" target="_blank" rel="noopener">صفحة الكمبيوتر</a> على الكمبيوتر واتركها مفتوحة. اكتب رمزها قبل مشاركة الشاشة. يستخدم الربط PeerJS وقد يتطلب نفس شبكة الواي فاي.</small>
 <div class="row"><input id="pin" inputmode="numeric" placeholder="رمز الكمبيوتر الخاص" autocomplete="off" type="password"><button id="pair" style="min-width:105px">ربط الهاتف</button></div>
-<button id="startHere" class="gold">▶ انطلق الآن</button><button id="checkHere">🌹 ابدأ واختبر الربط</button>
+<button id="startHere" class="gold">▶ انطلق الآن</button><button type="button" data-screen>⛶ ملء الشاشة</button><button id="checkHere">🌹 ابدأ واختبر الربط</button>
 <output id="trial" role="status"></output><output id="health">غير متصل</output><small id="seen">بانتظار تفاعل من البث</small>
 <label><input id="clean" type="checkbox"> وضع البث • عرض الهدايا وإخفاء أزرار التجربة</label>
 <small>بعد الاقتران اضغط «ابدأ واختبر الربط» هنا. لا تحتاج للعودة إلى الكمبيوتر. ثم اطلب تعليقًا حقيقيًا وتحقق من العداد. الاتصال لا يبدأ بث الشاشة. التفاعلات أثناء التوقف لا تلعب تلقائيًا.</small>
@@ -133,7 +133,7 @@ body.gifting #msg{top:calc(112px + env(safe-area-inset-top));font-size:13px}
 <div id="msg"></div>
 <section id="panel"><h1 id="title">الكورتاج المجنون</h1>
 <p id="desc">اسحب يمين ويسار واجمع السيارات بعلامة +<br>تفادى الحفر واسترجع سياراتك عند السهم الذهبي</p>
-<button id="go" disabled>جاري التحميل…</button><button id="settingsBtn">⚙ الأصوات والهدايا · ربط اللايف</button></section>
+<button id="go" disabled>جاري التحميل…</button><button id="settingsBtn">⚙ الأصوات والهدايا · ربط اللايف</button><button type="button" data-screen>⛶ ملء الشاشة</button></section>
 <footer id="hint" hidden>‹  اسحب يمين ويسار  ›</footer>
 <script>
 window.onerror=()=>{document.getElementById('panel').hidden=false;document.getElementById('desc').textContent='تعذّر تشغيل اللعبة. تأكد من الاتصال ودعم المتصفح لـ WebGL.';Object.assign(document.getElementById('go'),{disabled:false,textContent:'إعادة المحاولة',onclick:()=>location.reload()})}
@@ -1218,6 +1218,22 @@ $('pair').onclick=()=>{
  lib.src='https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js';lib.onload=link;lib.onerror=fail;document.head.append(lib)
 };
 
+const screenButtons=document.querySelectorAll('[data-screen]');
+function activeScreen(){return document.fullscreenElement||document.webkitFullscreenElement}
+function syncScreen(){
+ for(const button of screenButtons)button.textContent=activeScreen()?'⛶ خروج من ملء الشاشة':'⛶ ملء الشاشة';
+ requestAnimationFrame(draw);
+}
+for(const button of screenButtons)button.onclick=async()=>{
+ const root=document.documentElement;
+ try{
+  if(activeScreen())await (document.exitFullscreen||document.webkitExitFullscreen).call(document);
+  else await (root.requestFullscreen||root.webkitRequestFullscreen||root.webkitRequestFullScreen).call(root);
+ }catch{
+  alert(activeScreen()?'اضغط زر الرجوع للخروج من ملء الشاشة':'افتح اللعبة في Chrome من قائمة ⋮ ثم أعد المحاولة');
+ }
+};
+for(const event of ['fullscreenchange','webkitfullscreenchange'])document.addEventListener(event,syncScreen);
 hud();draw();addEventListener('resize',draw);requestAnimationFrame(frame);
 $('go').textContent='انطلق';$('go').disabled=false;
 </script></body></html>
