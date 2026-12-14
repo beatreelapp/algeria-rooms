@@ -6,8 +6,8 @@
 <output id="code">…</output>
 <b id="link">جارٍ تجهيز الاتصال…</b>
 <small>الرمز خاص بك. اترك الصفحة مفتوحة خارج نافذة البث. يتم الاقتران عبر PeerJS وإرسال الأحداث مباشرة للهاتف. إعادة تحميل الصفحة تغيّر الرمز.</small>
-<button id="test" disabled>جرّب ورودًا على الهاتف 🌹</button>
-<p id="info">لم يصل تفاعل بعد</p>
+<button id="test" disabled>اختبر الوردة على الهاتف 🌹</button>
+<p id="receipt" role="status">نتيجة اختبار الوردة تظهر هنا</p><p id="info">لم يصل تفاعل حقيقي بعد • الاختبار لا يُحسب</p>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js" crossorigin="anonymous" integrity="sha384-x0YgkOr/3UOZP2CRDxGW9e0Q+2Qjyr3uJrm4xU32Y7ZCNAo7Cc7bjhrZMi/dwczu"></script>
 <script>
@@ -27,18 +27,37 @@ function listen(){
  }
 }
 listen();
-$('test').onclick=()=>send({demoRose:true});
+let requested=0,alarm,latest=0;
+function testRose(){
+ if(!phone?.open)return;
+ requested=Date.now();$('receipt').textContent='أرسلت الوردة… أنتظر تأكيد الهاتف';
+ clearTimeout(alarm);alarm=setTimeout(()=>{$('receipt').textContent='لم يؤكد الهاتف. افتح اللعبة المحدّثة في المقدمة وأعد الربط.'},6500);
+ send({demoRose:true,serial:requested})
+}
+$('test').onclick=testRose;
+setInterval(()=>{if(phone?.open){send({ping:true,bridgeStatus:ws?.readyState===1});if(Date.now()-latest>18000)$('link').textContent='الهاتف لا يردّ. أعد فتح شاشة اللعبة.'}},4500);
+function answer(c,x){
+ if(c!==phone||!x)return;
+ latest=Date.now();
+ if(x.phoneState)$('link').textContent=x.phoneState==='play'?'✓ اللعبة تعمل على الهاتف':'الهاتف متصل • اضغط انطلق على الهاتف';
+ if(x.askRose)testRose();
+ if(x.receipt&&x.serial===requested){
+  clearTimeout(alarm);
+  $('receipt').textContent=({waiting:'✓ وصلت الوردة. اضغط انطلق على الهاتف لتشغيلها.',queued:'✓ وصلت الوردة وهي تنتظر انتهاء الهدية الحالية.',played:'✓ الهاتف أكّد تشغيل تأثير الوردة 🌹',full:'الطابور ممتلئ. أعد الاختبار لاحقًا.'})[x.receipt]||'وصل الاختبار'
+ }
+}
 const pin=Array.from(crypto.getRandomValues(new Uint32Array(3)),n=>String(n%10000).padStart(4,'0')).join('');
 if(!window.Peer)$('link').textContent='تعذّر تحميل خدمة الربط. أعد فتح الصفحة.';
 else{
  const peer=new Peer('dzconvoy-'+pin,{debug:0});
  peer.on('open',()=>{$('code').value=pin.match(/..../g).join(' ');$('link').textContent='بانتظار الهاتف'});
  peer.on('connection',c=>{
+ c.on('data',x=>answer(c,x));
  c.on('open',()=>{
  if(phone?.open){c.close();return}
- phone=c;$('test').disabled=false;$('link').textContent='✓ الهاتف متصل';$('code').value='••••';state()
+ phone=c;latest=Date.now();$('test').disabled=false;$('link').textContent='✓ الهاتف متصل';$('code').value='••••';state()
  });
- function lost(){if(phone===c){phone=null;$('test').disabled=true;$('link').textContent='انقطع اتصال الهاتف. أعد الربط';$('code').value=pin.match(/..../g).join(' ')}}
+ function lost(){if(phone===c){phone=null;clearTimeout(alarm);$('receipt').textContent='توقف الاختبار';$('test').disabled=true;$('link').textContent='انقطع اتصال الهاتف. أعد الربط';$('code').value=pin.match(/..../g).join(' ')}}
  c.on('close',lost);c.on('error',lost)
  });
  peer.on('disconnected',()=>{if(!peer.destroyed)setTimeout(()=>{if(peer.disconnected&&!peer.destroyed)peer.reconnect()},3000)});
