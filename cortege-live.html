@@ -422,10 +422,47 @@ function assignRecovery(){
  if(e){e.back=true;e.color=missing[0]?.color??missing[0];e.vehicle.geometry=paletteCars[e.color];e.sign.material=signs[1]}
 }
 function notice(str,hz){$('msg').textContent=str;flash=1.15;sound(hz)}
+// One reusable transparent layer for pickup effects, independent of the course RNG.
+const burst=document.createElement('canvas'),fx=burst.getContext('2d');
+burst.style.cssText='pointer-events:none;z-index:1;inset:auto;width:360px;height:360px;transform:translate(-50%,-50%)';
+burst.width=burst.height=540;burst.hidden=true;document.body.append(burst);
+const scraps=Array.from({length:36},(_,i)=>{
+ const a=i*2.39996,v=72+i*23%84;
+ return {vx:v*Math.cos(a),vy:v*Math.sin(a)-56,spin:5+i%8,c:['#ffda48','#00efad','#ff396b','#ffffff','#5acfff','#ff9820'][i%6]}
+});
+const glow=fx.createRadialGradient(0,0,2,0,0,105);
+glow.addColorStop(0,'#ffffd8');glow.addColorStop(.38,'#ffce36bc');glow.addColorStop(1,'#ffb30000');
+let pickup=null;
+function collect(e){
+ const member=e.back?missing.shift():e.color;
+ convoy.unshift(member);
+ pickup={age:0,slot:1,start:e.d-s,x:e.l,side:lane>1?-1:lane< -1?1:e.l<lane?-1:1};
+}
+function drawBurst(){
+ if(!pickup||mode!=='play'){burst.hidden=true;return}
+ const p=projected.copy(cars[0].position);p.y=1.5;p.project(camera);
+ burst.hidden=false;burst.style.left=(1+p.x)*innerWidth/2+'px';burst.style.top=(1-p.y)*innerHeight/2+'px';
+ fx.setTransform(1.5,0,0,1.5,270,270);fx.clearRect(-180,-180,360,360);
+ const t=pickup.age;
+ if(t<.48){
+  fx.globalAlpha=.84*(1-t/.48);fx.fillStyle=glow;fx.fillRect(-106,-106,212,212);
+  fx.strokeStyle='#ffdc55';fx.lineWidth=5;fx.beginPath();fx.arc(0,0,26+160*t,0,Math.PI*2);fx.stroke()
+ }
+ fx.globalAlpha=clamp((1-t)*3,0,1);
+ for(const q of scraps){
+  const u=.18+t*1.25;
+  fx.save();fx.translate(q.vx*u,q.vy*u+140*t*t);fx.rotate(q.spin*u);
+  fx.fillStyle=q.c;fx.fillRect(-2,-5,4,10*Math.cos(q.spin*t*2));fx.restore()
+ }
+ fx.direction='ltr';fx.textAlign='center';fx.font='900 44px Arial';fx.lineJoin='round';fx.lineWidth=6;
+ fx.strokeStyle='#392208';fx.fillStyle='#ffdf55';const y=-43-78*t;
+ fx.strokeText('+1',0,y);fx.fillText('+1',0,y);fx.globalAlpha=1
+}
+
 function contact(e){
  e.hit=true;
  if(e.good){
-  if(e.back)convoy.unshift(missing.shift());else convoy.push(e.color);
+  collect(e);
   notice(e.back?'رجعت للموكب!  +١':convoy.length+1>best?'رقم قياسي جديد!':'انضمّت سيارة  +١',e.back?990:760)
  }else{
   bump=.46;
@@ -495,12 +532,12 @@ function liveEvent({type,name,avatar,icon,text,id,count=1}){
   if(charge===10){charge=0;boost=3;notice('نيترو! 🔥',920)}
  }else if(type==='follow'){
   const member={color:(convoy.length+2)%5,name:String(name||'متابع').slice(0,14),avatar,icon};
-  convoy.unshift(member);notice('مرحبا '+member.name+'  +١',805);hud()
+  if(pickup)pickup.slot++;convoy.unshift(member);notice('مرحبا '+member.name+'  +١',805);hud()
  }else if(type==='share'){
   if(honk<=0)horns();honk=.8;
   const lost=missing.shift();
   if(lost!==undefined){
-   convoy.unshift(lost);
+   if(pickup)pickup.slot++;convoy.unshift(lost);
    for(const e of events)if(e.back&&!e.hit){e.hit=true;e.back=false}
    assignRecovery();hud()
   }
@@ -545,6 +582,7 @@ function liveTick(dt){
 
 const trail=new Float32Array(256);
 function tick(dt){
+ if(pickup&&(pickup.age+=dt)>=1)pickup=null;
  liveTick(dt);const old=s,oldL=lane;
  s+=dt*(boost?1.52:1)*(12+Math.min(5,convoy.length*.24))*(bump>0?.64:1);
  lane+=clamp(goal-lane,-dt*13,dt*13);
@@ -565,9 +603,17 @@ function draw(){
  cars.forEach((g,i)=>{
   g.visible=i<=convoy.length;if(!g.visible)return;
   if(i)g.children[0].geometry=paletteCars[convoy[i-1].color??convoy[i-1]];
-  const d=s-i*5.25,u=Math.max(0,d*4),k=Math.floor(u);
+  const z=pickup?Math.min(1,pickup.age/.78):1,ease=z*z*(3-2*z);
+  const joining=pickup&&i===pickup.slot;
+  const gap=pickup&&i>pickup.slot?1-ease:0;
+  const d=s-(i-gap)*5.25,u=Math.max(0,d*4),k=Math.floor(u);
   const x=i?T.MathUtils.lerp(trail[k%256],trail[(k+1)%256],u-k):lane;
-  move(g,d,x);
+  if(joining&&z<1){
+   const arc=Math.sin(z*Math.PI);
+   move(g,T.MathUtils.lerp(s+pickup.start,d,ease),clamp(T.MathUtils.lerp(pickup.x,x,ease)+pickup.side*2.85*arc,-4.46,4.46));
+   g.rotation.y+=pickup.side*.2*Math.sin(z*2*Math.PI);
+   g.scale.setScalar(1-.24*arc)
+  }else{move(g,d,x);g.scale.setScalar(1)}
   g.rotation.z=i?0:clamp((lane-goal)*.018,-.08,.08)+bump*.32*Math.sin(24*bump);
   if(!i)g.position.y=.48*Math.sin(bump/.46*Math.PI)
  });
@@ -577,7 +623,7 @@ function draw(){
  const h=wide?20:clamp(12.5/camera.aspect,20,31);
  camera.position.set(x+Math.sin(a)*offset,h,z+Math.cos(a)*offset);
  const p=point(s+(wide?0:-.4));camera.lookAt(p.x,0,p.y);
- renderer.render(scene,camera);showRiders()
+ renderer.render(scene,camera);showRiders();drawBurst()
 }
 const el=renderer.domElement;
 el.onpointerdown=e=>{
@@ -590,7 +636,7 @@ el.onpointermove=e=>{
 el.onlostpointercapture=el.onpointerup=el.onpointercancel=e=>{if(drag?.id===e.pointerId)drag=null};
 function pause(){
  if(mode!=='play')return;
- mode='paused';$('dock').hidden=true;$('options').hidden=true;drag=null;$('panel').hidden=false;$('pause').disabled=true;$('hint').hidden=true;
+ mode='paused';burst.hidden=true;$('dock').hidden=true;$('options').hidden=true;drag=null;$('panel').hidden=false;$('pause').disabled=true;$('hint').hidden=true;
  $('title').textContent='وقفة صغيرة';$('desc').textContent='الكورتاج يستنّاك';$('go').textContent='كمّل الطريق'
 }
 $('pause').onclick=pause;
